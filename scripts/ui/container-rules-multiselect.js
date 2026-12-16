@@ -92,6 +92,12 @@ export function renderRuleMultiselect({
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
             <input type="search" data-select-search autocomplete="off"
                    placeholder="${escapeHtml(game.i18n.localize(`${I18N}.configDialog.search`))}">
+            <button type="button" class="cr-search-clear" data-action="clearSearch"
+                    data-select-name="${escapeHtml(name)}" hidden
+                    aria-label="${escapeHtml(game.i18n.localize(`${I18N}.configDialog.actions.clearSearch`))}"
+                    title="${escapeHtml(game.i18n.localize(`${I18N}.configDialog.actions.clearSearch`))}">
+              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
           </label>
           <div class="cr-select-actions">
             <button type="button" data-action="selectVisible" data-select-name="${escapeHtml(name)}">
@@ -106,7 +112,14 @@ export function renderRuleMultiselect({
             <span class="cr-select-total" data-select-total></span>
           </div>
         </div>
-        <div class="cr-options anvil-scroll">${groupMarkup}</div>
+        <div class="cr-options wc-scrollable">${groupMarkup}</div>
+        <div class="cr-select-empty" data-select-empty hidden>
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span>${escapeHtml(game.i18n.localize(`${I18N}.configDialog.emptySearch`))}</span>
+          <button type="button" data-action="clearSearch" data-select-name="${escapeHtml(name)}">
+            ${escapeHtml(game.i18n.localize(`${I18N}.configDialog.actions.clearSearch`))}
+          </button>
+        </div>
         <div class="cr-select-result" data-select-result></div>
       </div>
     </div>`;
@@ -118,6 +131,42 @@ export class ContainerRulesMultiselectController {
     this.getElement = getElement;
     this.animate = animate;
     this.onSelectionChange = onSelectionChange;
+    this._domCache = new WeakMap();
+  }
+
+  _dom(root) {
+    if (!root) return null;
+    let cached = this._domCache.get(root);
+    if (!cached) {
+      const inputs = Array.from(root.querySelectorAll('.cr-option-row input[type="checkbox"]'));
+      const groups = Array.from(root.querySelectorAll(".cr-option-group")).map(group => {
+        const groupInputs = Array.from(group.querySelectorAll('.cr-option-row input[type="checkbox"]'));
+        return {
+          group,
+          toggle: group.querySelector("[data-group-toggle]"),
+          count: group.querySelector(".cr-group-count"),
+          inputs: groupInputs,
+          rows: groupInputs.map(input => ({ input, row: input.closest(".cr-option-row") }))
+        };
+      });
+      cached = {
+        selection: root.querySelector("[data-selection]"),
+        clearBtn: root.querySelector(".cr-select-clear"),
+        totalEl: root.querySelector("[data-select-total]"),
+        resultEl: root.querySelector("[data-select-result]"),
+        searchInput: root.querySelector("[data-select-search]"),
+        searchClear: root.querySelector(".cr-search-clear"),
+        emptyEl: root.querySelector("[data-select-empty]"),
+        optionsEl: root.querySelector(".cr-options"),
+        combobox: root.querySelector(".cr-combobox"),
+        panel: root.querySelector(".cr-select-panel"),
+        inputs,
+        uniqueCount: new Set(inputs.map(input => normalizeToken(input.value))).size,
+        groups
+      };
+      this._domCache.set(root, cached);
+    }
+    return cached;
   }
 
   get element() {
@@ -216,11 +265,13 @@ export class ContainerRulesMultiselectController {
 
   refresh(root) {
     if (!root) return;
+    const dom = this._dom(root);
     const name = root.dataset.select;
     const selected = new Set(this.rules.getSelection(name));
     const labels = this.rules.selectionLabels(name);
-    const selection = root.querySelector("[data-selection]");
+    const selection = dom.selection;
     const visibleLabels = labels.slice(0, 3);
+    const hiddenNames = labels.slice(3).map(entry => entry.label).join(", ");
     const chips = visibleLabels.map(({ value, label }) => `
       <button type="button" class="cr-chip" data-action="removeSelection"
               data-select-name="${escapeHtml(name)}" data-token="${escapeHtml(value)}"
@@ -228,7 +279,7 @@ export class ContainerRulesMultiselectController {
         <span>${escapeHtml(label)}</span><i class="fa-solid fa-xmark" aria-hidden="true"></i>
       </button>`).join("");
     const more = labels.length > 3
-      ? `<span class="cr-chip cr-chip-more">+${labels.length - 3}</span>`
+      ? `<span class="cr-chip cr-chip-more" title="${escapeHtml(hiddenNames)}">+${labels.length - 3}</span>`
       : "";
     const placeholder = `<span class="cr-placeholder">${escapeHtml(root.dataset.placeholder)}</span>`;
     const mobile = `<span class="cr-mobile-selection">${escapeHtml(game.i18n.format(
@@ -248,71 +299,111 @@ export class ContainerRulesMultiselectController {
       }
     }
 
-    const clear = root.querySelector(".cr-select-clear");
-    if (clear) clear.hidden = selected.size === 0;
-    const uniqueOptions = new Set(Array.from(
-      root.querySelectorAll('.cr-option-row input[type="checkbox"]')
-    ).map(input => normalizeToken(input.value)));
-    const total = root.querySelector("[data-select-total]");
-    if (total) total.textContent = game.i18n.format(`${I18N}.configDialog.selectedOf`, {
+    if (dom.clearBtn) dom.clearBtn.hidden = selected.size === 0;
+    if (dom.totalEl) dom.totalEl.textContent = game.i18n.format(`${I18N}.configDialog.selectedOf`, {
       selected: selected.size,
-      total: uniqueOptions.size
+      total: dom.uniqueCount
     });
-    const result = root.querySelector("[data-select-result]");
-    if (result) result.textContent = game.i18n.format(
-      `${I18N}.configDialog.selectedCount`,
-      { count: selected.size }
-    );
+    this._refreshResultFooter(root);
 
-    for (const row of root.querySelectorAll(".cr-option-row")) {
-      const input = row.querySelector('input[type="checkbox"]');
-      row.classList.toggle("is-selected", input.checked);
-      row.setAttribute("aria-selected", String(input.checked));
-    }
-    for (const group of root.querySelectorAll(".cr-option-group")) {
-      this.refreshGroupState(group);
+    for (const groupEntry of dom.groups) {
+      for (const { input, row } of groupEntry.rows) {
+        row.classList.toggle("is-selected", input.checked);
+        row.setAttribute("aria-selected", String(input.checked));
+      }
+      this.refreshGroupState(groupEntry);
     }
   }
 
-  refreshGroupState(group) {
-    const inputs = Array.from(group.querySelectorAll('.cr-option-row input[type="checkbox"]'));
+  refreshGroupState(groupOrEntry) {
+    const isEntry = Boolean(groupOrEntry && "group" in groupOrEntry && Array.isArray(groupOrEntry.inputs));
+    const inputs = isEntry
+      ? groupOrEntry.inputs
+      : Array.from(groupOrEntry.querySelectorAll('.cr-option-row input[type="checkbox"]'));
     const checked = inputs.filter(input => input.checked).length;
-    const toggle = group.querySelector("[data-group-toggle]");
+    const toggle = isEntry ? groupOrEntry.toggle : groupOrEntry.querySelector("[data-group-toggle]");
     if (toggle) {
       toggle.checked = inputs.length > 0 && checked === inputs.length;
       toggle.indeterminate = checked > 0 && checked < inputs.length;
     }
-    const count = group.querySelector(".cr-group-count");
+    const count = isEntry ? groupOrEntry.count : groupOrEntry.querySelector(".cr-group-count");
     if (count) count.textContent = `${checked} / ${inputs.length}`;
+  }
+
+  _refreshResultFooter(root, visibleRows = null) {
+    const dom = this._dom(root);
+    if (!dom?.resultEl) return;
+    const name = root.dataset.select;
+    const selectedCount = this.rules.getSelection(name).length;
+    const query = normalizeToken(dom.searchInput?.value);
+    if (query && visibleRows !== null) {
+      dom.resultEl.textContent = game.i18n.format(`${I18N}.configDialog.filteredCount`, {
+        shown: visibleRows,
+        total: dom.uniqueCount
+      });
+      return;
+    }
+    dom.resultEl.textContent = game.i18n.format(`${I18N}.configDialog.selectedCount`, {
+      count: selectedCount
+    });
   }
 
   applyFilter(root) {
     if (!root) return;
-    const query = normalizeToken(root.querySelector("[data-select-search]")?.value);
+    const dom = this._dom(root);
+    const query = normalizeToken(dom.searchInput?.value);
+    if (dom.searchClear) dom.searchClear.hidden = !query;
     const allowedTypes = new Set(this.rules.allowedTypes);
     const showUnavailable = root.classList.contains("show-unavailable");
-    for (const group of root.querySelectorAll(".cr-option-group")) {
+    let totalVisible = 0;
+    for (const groupEntry of dom.groups) {
+      const { group, inputs, rows } = groupEntry;
       const groupTypes = parseTokenList(group.dataset.types);
       const typeAvailable = root.dataset.select !== "allowedSubtypes"
         || !allowedTypes.size
         || (!group.hasAttribute("data-saved") && (
           !groupTypes.length || groupTypes.some(type => allowedTypes.has(type))
         ));
-      const allowHiddenSelection = showUnavailable && Array.from(
-        group.querySelectorAll('.cr-option-row input[type="checkbox"]')
-      ).some(input => input.checked);
+      const allowHiddenSelection = showUnavailable && inputs.some(input => input.checked);
       let visibleCount = 0;
-      for (const row of group.querySelectorAll(".cr-option-row")) {
+      for (const { input, row } of rows) {
         const matchesSearch = !query || row.dataset.search.includes(query);
         row.hidden = !(matchesSearch && (
-          typeAvailable || (allowHiddenSelection && row.querySelector("input").checked)
+          typeAvailable || (allowHiddenSelection && input.checked)
         ));
         if (!row.hidden) visibleCount += 1;
       }
       group.hidden = visibleCount === 0;
       group.classList.toggle("is-unavailable", !typeAvailable);
-      this.refreshGroupState(group);
+      totalVisible += visibleCount;
+      this.refreshGroupState(groupEntry);
     }
+    const isEmpty = totalVisible === 0;
+    if (dom.emptyEl) dom.emptyEl.hidden = !isEmpty;
+    if (dom.optionsEl) dom.optionsEl.hidden = isEmpty;
+    this._refreshResultFooter(root, totalVisible);
+  }
+
+  clearSearch(root) {
+    const dom = this._dom(root);
+    if (!dom?.searchInput) return;
+    dom.searchInput.value = "";
+    this.applyFilter(root);
+    dom.searchInput.focus?.();
+  }
+
+  repositionOpen(scrollContainer = null) {
+    const open = this.element?.querySelector(".cr-multiselect.is-open");
+    if (!open) return;
+    if (scrollContainer?.getBoundingClientRect) {
+      const comboRect = open.querySelector(".cr-combobox")?.getBoundingClientRect?.();
+      const boxRect = scrollContainer.getBoundingClientRect();
+      if (comboRect && (comboRect.bottom < boxRect.top || comboRect.top > boxRect.bottom)) {
+        this.close(open);
+        return;
+      }
+    }
+    this.positionPanel(open);
   }
 
   refreshSubtypeWarning() {

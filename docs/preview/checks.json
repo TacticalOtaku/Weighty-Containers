@@ -6,7 +6,8 @@
       "tab": "presets",
       "scheme": "light",
       "overflow": false,
-      "paneHeight": 315,
+      "rawKeyTab": false,
+      "paneHeight": 309,
       "footerVisible": true
     },
     {
@@ -15,7 +16,8 @@
       "tab": "restrictions",
       "scheme": "light",
       "overflow": false,
-      "paneHeight": 315,
+      "rawKeyTab": false,
+      "paneHeight": 309,
       "footerVisible": true
     },
     {
@@ -24,7 +26,8 @@
       "tab": "properties",
       "scheme": "light",
       "overflow": false,
-      "paneHeight": 315,
+      "rawKeyTab": false,
+      "paneHeight": 309,
       "footerVisible": true
     },
     {
@@ -33,7 +36,8 @@
       "tab": "presets",
       "scheme": "light",
       "overflow": false,
-      "paneHeight": 262,
+      "rawKeyTab": false,
+      "paneHeight": 196,
       "footerVisible": true
     },
     {
@@ -42,7 +46,8 @@
       "tab": "restrictions",
       "scheme": "light",
       "overflow": false,
-      "paneHeight": 262,
+      "rawKeyTab": false,
+      "paneHeight": 196,
       "footerVisible": true
     },
     {
@@ -51,7 +56,8 @@
       "tab": "properties",
       "scheme": "light",
       "overflow": false,
-      "paneHeight": 262,
+      "rawKeyTab": false,
+      "paneHeight": 196,
       "footerVisible": true
     },
     {
@@ -60,7 +66,8 @@
       "tab": "presets",
       "scheme": "dark",
       "overflow": false,
-      "paneHeight": 315,
+      "rawKeyTab": false,
+      "paneHeight": 309,
       "footerVisible": true
     },
     {
@@ -69,7 +76,8 @@
       "tab": "restrictions",
       "scheme": "dark",
       "overflow": false,
-      "paneHeight": 315,
+      "rawKeyTab": false,
+      "paneHeight": 309,
       "footerVisible": true
     },
     {
@@ -78,7 +86,8 @@
       "tab": "properties",
       "scheme": "dark",
       "overflow": false,
-      "paneHeight": 315,
+      "rawKeyTab": false,
+      "paneHeight": 309,
       "footerVisible": true
     },
     {
@@ -87,7 +96,8 @@
       "tab": "presets",
       "scheme": "dark",
       "overflow": false,
-      "paneHeight": 262,
+      "rawKeyTab": false,
+      "paneHeight": 196,
       "footerVisible": true
     },
     {
@@ -96,7 +106,8 @@
       "tab": "restrictions",
       "scheme": "dark",
       "overflow": false,
-      "paneHeight": 262,
+      "rawKeyTab": false,
+      "paneHeight": 196,
       "footerVisible": true
     },
     {
@@ -105,10 +116,10 @@
       "tab": "properties",
       "scheme": "dark",
       "overflow": false,
-      "paneHeight": 262,
+      "rawKeyTab": false,
+      "paneHeight": 196,
       "footerVisible": true
     }
   ],
-  "manualTheme": "passed",
   "reducedMotion": "passed"
 }

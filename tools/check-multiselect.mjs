@@ -29,9 +29,9 @@ try {
   page.on('pageerror', error => console.error(error));
   await page.goto(`http://127.0.0.1:${server.address().port}/package.json`);
   await page.setContent(`<link rel="stylesheet" href="/foundry/public/css/foundry2.css">
-    <link rel="stylesheet" href="/styles/anvil.css"><link rel="stylesheet" href="/styles/container-rules.css">
+    <link rel="stylesheet" href="/styles/tokens.css"><link rel="stylesheet" href="/styles/frame.css"><link rel="stylesheet" href="/styles/container-rules.css">
     <style>body{padding:40px}.container-rules{width:980px;padding:24px;position:relative}.cr-multiselect{margin:20px 0}</style>
-    <body class="theme-dark"><form class="application anvil container-rules"></form></body>`);
+    <body class="theme-dark"><form class="application wc-app container-rules" data-theme="night"></form></body>`);
   await page.evaluate(async () => {
     globalThis.foundry = { utils: {} };
     globalThis.game = { i18n: { localize: key => key.split('.').at(-1), format: (key, args) => JSON.stringify(args) } };

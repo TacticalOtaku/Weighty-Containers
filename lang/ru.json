@@ -43,12 +43,16 @@
     "configDialog": {
       "title": "Правила контейнера",
       "navigation": "Разделы правила",
-      "containerLabel": "Контейнер",
-      "changed": "Изменено",
       "save": "Сохранить",
+      "saving": "Сохранение...",
       "saveFailed": "Не удалось сохранить правило контейнера. Подробности доступны в консоли.",
       "cancel": "Отмена",
       "fixErrors": "Исправьте ошибки",
+      "containerLabel": "Контейнер",
+      "capacityLabel": "Загрузка и вместимость контейнера",
+      "quickReduction": "Быстрый выбор снижения",
+      "footerHint": "Ctrl+S для сохранения",
+      "changed": "Изменено",
       "previewWeight": "Пример веса",
       "sections": {
         "restrictions": "Ограничения",
@@ -84,12 +88,15 @@
       "anyProperties": "Любые свойства",
       "selectedCount": "Выбрано: {count}",
       "selectedOf": "Выбрано {selected} из {total}",
+      "filteredCount": "Показано {shown} из {total}",
+      "emptySearch": "Ничего не найдено.",
       "search": "Поиск...",
       "unavailableSubtypes": "Выбранные значения больше не соответствуют разрешённым типам: {count}.",
       "propertyConflict": "Эти свойства одновременно обязательны и запрещены: {properties}.",
       "actions": {
         "open": "Открыть список",
         "clear": "Очистить",
+        "clearSearch": "Сбросить поиск",
         "remove": "Удалить",
         "selectVisible": "Выбрать видимые",
         "deselectVisible": "Снять видимые",
@@ -132,6 +139,7 @@
       },
       "previewContents": "Текущее содержимое",
       "readOnly": "Просмотр без изменений — правила меняет только Мастер.",
+      "readOnlyLocked": "Компендиум заблокирован — правила доступны только для просмотра.",
       "close": "Закрыть",
       "changedElsewhere": "Правила «{containerName}» изменил кто-то другой. Сохранение перезапишет их изменения."
     },
@@ -167,14 +175,6 @@
       "weaponRack": "Оружейная стойка",
       "mundaneOnly": "Без магии",
       "clear": "Сбросить всё"
-    },
-    "theme": {
-      "name": "Тема окон",
-      "hint": "Тема для окон этого модуля. «Авто» следует за Foundry, а та — за системой.",
-      "label": "Тема",
-      "auto": "Авто",
-      "light": "Светлая",
-      "dark": "Тёмная"
     },
     "fallback": {
       "container": "Контейнер",

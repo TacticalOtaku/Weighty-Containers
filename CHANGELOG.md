@@ -1,5 +1,29 @@
 # Changelog
 
+## 4.0.0
+
+### Breaking Changes
+- Updated platform requirements to Foundry VTT `14.371` and D&D 5e `6.1.2`.
+- Raised `apiVersion` to `3` and removed the deprecated `openReductionDialog` alias (use `openRulesDialog`). Legacy `weightLbs` fields were also removed from capacity violation payloads in favor of display units (`before`, `after`, `capacity`, `delta`, `unit`, `kind`).
+- Removed the manual Window Theme client setting; module windows now follow Foundry's active light or dark scheme automatically.
+
+### Added
+- Batch validation when creating or updating multiple items at once, including containers spawned with contents, so bulk moves can no longer slip past container capacity or restriction rules.
+- Support for the container rules header button on Tidy5e container sheets alongside core D&D 5e container sheets, plus a subtle indicator dot when a container has saved rules.
+- Quick percentage buttons (`0%`, `25%`, `50%`, `75%`, `100%`), a live load/capacity badge in the dialog header, locked compendium read-only banners, empty-search states with quick clear buttons, and left/right arrow-key navigation between tabs.
+
+### Changed
+- Redesigned the Container Rules dialog with automatic Night and Parchment palettes, bundled archival fonts (`Onest`, `Unbounded`, `JetBrains Mono`), container-query responsive layouts, and OS/Foundry reduced-motion support.
+- Updated confirmation prompts and dropdown search panels to match the active Foundry theme and stay anchored during window moves or pane scrolls.
+
+### Fixed
+- Fixed load calculations when a container's item weight unit differs from its capacity weight unit, matching D&D 5e's container capacity bar even when nested container weight is excluded.
+- Fixed batch item creation without temporary IDs so newly created items sum together instead of overwriting one another.
+- Updated D&D 5e metric setting detection and per-subtype property catalog resolution for `dnd5e 6.1.2`.
+
+### Performance
+- Container enforcement skips full item serialization during pre-create and pre-update checks, ignores unrelated updates before expanding change diffs, and caches rule catalogs and dropdown element references.
+
 ## 3.10.1
 
 ### Fixed

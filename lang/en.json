@@ -43,12 +43,16 @@
     "configDialog": {
       "title": "Container Rules",
       "navigation": "Rule sections",
-      "containerLabel": "Container",
-      "changed": "Changed",
       "save": "Save",
+      "saving": "Saving...",
       "saveFailed": "Could not save the container rule. See the console for details.",
       "cancel": "Cancel",
       "fixErrors": "Fix errors",
+      "containerLabel": "Container",
+      "capacityLabel": "Container load and capacity",
+      "quickReduction": "Quick reduction values",
+      "footerHint": "Ctrl+S to save",
+      "changed": "Changed",
       "previewWeight": "Weight preview",
       "sections": {
         "restrictions": "Restrictions",
@@ -84,12 +88,15 @@
       "anyProperties": "Any properties",
       "selectedCount": "Selected: {count}",
       "selectedOf": "Selected {selected} of {total}",
+      "filteredCount": "Showing {shown} of {total}",
+      "emptySearch": "No matching options.",
       "search": "Search...",
       "unavailableSubtypes": "{count} selected values no longer match the allowed item types.",
       "propertyConflict": "The following properties are both required and forbidden: {properties}.",
       "actions": {
         "open": "Open options",
         "clear": "Clear",
+        "clearSearch": "Clear search",
         "remove": "Remove",
         "selectVisible": "Select visible",
         "deselectVisible": "Deselect visible",
@@ -131,7 +138,8 @@
         "ranged": "Ranged"
       },
       "previewContents": "Current contents",
-      "readOnly": "Read-only view - only a Gamemaster can change these rules.",
+      "readOnly": "Read-only view — only a Gamemaster can change these rules.",
+      "readOnlyLocked": "Compendium is locked — container rules are read-only.",
       "close": "Close",
       "changedElsewhere": "The rules of \"{containerName}\" were changed by someone else. Saving now will overwrite them."
     },
@@ -167,14 +175,6 @@
       "weaponRack": "Weapon rack",
       "mundaneOnly": "No magic items",
       "clear": "Clear all"
-    },
-    "theme": {
-      "name": "Window theme",
-      "hint": "Theme for this module’s own windows. Auto follows Foundry, which can in turn follow your operating system.",
-      "label": "Theme",
-      "auto": "Auto",
-      "light": "Light",
-      "dark": "Dark"
     },
     "fallback": {
       "container": "Container",

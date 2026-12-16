@@ -10,19 +10,12 @@ import {
 } from "../integrations/dnd5e.js";
 import { LOG } from "./logger.js";
 
-export const NOTIFY_SCOPES = ["self", "selfAndGm", "everyone"];
-
-/**
- * Theme for this module's own windows.
- * `auto` follows Foundry, which in turn can follow the operating system.
- */
-export const THEMES = ["auto", "light", "dark"];
+const NOTIFY_SCOPES = ["self", "selfAndGm", "everyone"];
 
 export const MODULE_SETTING_DEFAULTS = Object.freeze({
   enforceMode: "block",
   includeNested: true,
   notifyScope: "selfAndGm",
-  theme: "auto",
   logLevel: "warn",
   logStacks: false,
   logBufferLimit: 500,
@@ -99,24 +92,6 @@ export function registerModuleSettings() {
         `${I18N}.notifyScope.${scope}`
       ])),
       default: MODULE_SETTING_DEFAULTS.notifyScope
-    });
-    game.settings.register(MODULE_ID, "theme", {
-      name: `${I18N}.theme.name`,
-      hint: `${I18N}.theme.hint`,
-      scope: "client",
-      config: true,
-      restricted: false,
-      type: String,
-      choices: Object.fromEntries(THEMES.map(theme => [
-        theme,
-        `${I18N}.theme.${theme}`
-      ])),
-      default: MODULE_SETTING_DEFAULTS.theme,
-      onChange: () => {
-        for (const app of foundry.applications?.instances?.values() ?? []) {
-          app.applyAnvilTheme?.();
-        }
-      }
     });
     game.settings.register(MODULE_ID, "logLevel", {
       name: `${I18N}.logLevel.name`,
@@ -252,17 +227,18 @@ export function patchContainerDataGetters({
 
 /**
  * Contents weight of a container counting sub-containers by their own weight
- * only, in the container's weight units, with its reduction applied. Delegates
- * to core load calculation so capacity bars never drift from enforcement.
+ * only, in `targetUnit` (defaulting to the container's weight units), with its
+ * reduction applied.
  * @returns {number|Promise<number>}
  */
-export function directContentsWeight(containerData) {
+export function directContentsWeight(containerData, targetUnit = null) {
   const defaultUnit = getSystemWeightUnit();
   const unitTable = getUnitConversionTable();
-  const units = containerData.weight?.units || defaultUnit;
+  const units = targetUnit || containerData.weight?.units || defaultUnit;
+  const currencyUnits = containerData.weight?.units || defaultUnit;
   const currencyLbs = () => convertWeightToLbs(
     containerData.currencyWeight,
-    units,
+    currencyUnits,
     defaultUnit,
     unitTable
   );
@@ -297,8 +273,9 @@ function patchComputeCapacity(prototype, { includeNested }) {
     if (includeNested() || !context || this.capacity?.count || !this.capacity?.weight?.value) {
       return context;
     }
-    const value = await directContentsWeight(this);
-    context.value = Math.round(value * 10) / 10;
+    const targetUnit = this.capacity.weight.units || this.weight?.units || getSystemWeightUnit();
+    const value = await directContentsWeight(this, targetUnit);
+    context.value = Math.round(value * 100) / 100;
     context.pct = context.max
       ? Math.min(100, Math.max(0, (context.value / context.max) * 100))
       : 0;
@@ -309,7 +286,7 @@ function patchComputeCapacity(prototype, { includeNested }) {
 /**
  * Recompute every actor once after the patch lands.
  */
-export function refreshPreparedActors() {
+function refreshPreparedActors() {
   let refreshed = 0;
   for (const actor of game.actors ?? []) {
     try {

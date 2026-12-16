@@ -17,16 +17,48 @@ import { LOG } from "./logger.js";
 import { getModuleSetting } from "./runtime.js";
 
 const MAX_SOCKET_TEXT = 1000;
+const RELEVANT_TOP_KEYS = new Set(["type", "-=type", "system", "-=system", "flags", "-=flags"]);
+const RELEVANT_SYSTEM_PREFIXES = [
+  "system.container", "system.-=container",
+  "system.quantity", "system.-=quantity",
+  "system.weight", "system.-=weight",
+  "system.capacity", "system.-=capacity",
+  "system.currency", "system.-=currency",
+  "system.properties", "system.-=properties",
+  "system.type", "system.-=type"
+];
 
-function makeItemCandidate(item, changes = {}) {
-  const source = item?.toObject?.() ?? {
-    id: item?.id,
-    name: item?.name,
-    type: item?.type,
-    flags: foundry.utils.deepClone(item?.flags ?? {}),
-    system: foundry.utils.deepClone(item?.system ?? {})
+function cloneRelevantSystem(system) {
+  if (!system || typeof system !== "object") return {};
+  const clone = foundry.utils.deepClone;
+  const out = {};
+  if ("container" in system) out.container = system.container;
+  if ("quantity" in system) out.quantity = system.quantity;
+  if (system.weight) out.weight = clone(system.weight);
+  if (system.capacity) out.capacity = clone(system.capacity);
+  if (system.currency) out.currency = clone(system.currency);
+  if (system.properties instanceof Set) out.properties = Array.from(system.properties);
+  else if (system.properties) out.properties = clone(system.properties);
+  if (system.type) out.type = clone(system.type);
+  if ("isMountable" in system) out.isMountable = system.isMountable;
+  if ("attackType" in system && typeof system.attackType !== "function") {
+    out.attackType = system.attackType;
+  }
+  return out;
+}
+
+function makeItemCandidate(item, changes = null) {
+  const base = item?._source ?? item;
+  const sourceFlags = base?.flags?.[MODULE_ID];
+  const source = {
+    id: item?.id ?? base?._id ?? base?.id,
+    name: base?.name ?? item?.name,
+    type: base?.type ?? item?.type,
+    flags: sourceFlags ? { [MODULE_ID]: foundry.utils.deepClone(sourceFlags) } : {},
+    system: cloneRelevantSystem(base?.system ?? item?.system)
   };
-  const expanded = foundry.utils.expandObject(changes ?? {});
+  if (!changes) return source;
+  const expanded = foundry.utils.expandObject(changes);
   const candidate = foundry.utils.mergeObject(source, expanded, {
     inplace: false,
     applyOperators: true
@@ -35,8 +67,19 @@ function makeItemCandidate(item, changes = {}) {
   return candidate;
 }
 
-export function isRelevantItemChange(changes) {
-  const expanded = foundry.utils.expandObject(changes ?? {});
+function mayTouchRelevantKey(key) {
+  if (RELEVANT_TOP_KEYS.has(key)) return true;
+  if (key.startsWith(`flags.${MODULE_ID}`) || key.startsWith(`flags.-=${MODULE_ID}`)) return true;
+  return RELEVANT_SYSTEM_PREFIXES.some(prefix => (
+    key === prefix || key.startsWith(`${prefix}.`)
+  ));
+}
+
+function isRelevantItemChange(changes) {
+  if (!changes || typeof changes !== "object") return false;
+  const keys = Object.keys(changes);
+  if (!keys.some(mayTouchRelevantKey)) return false;
+  const expanded = foundry.utils.expandObject(changes);
   return isRelevantExpandedChange(expanded);
 }
 
@@ -78,14 +121,13 @@ function makeRestrictionMessage({ containerName, itemName, restrictions }) {
   });
 }
 
-/** `{name}` placeholders in the GM's custom text, left alone when unknown. */
 function fillPlaceholders(template, values) {
   return template.replace(/\{(\w+)\}/g, (match, key) => (
     Object.hasOwn(values, key) ? String(values[key]) : match
   ));
 }
 
-export function makeCapacityMessage(violation) {
+function makeCapacityMessage(violation) {
   const containerName = violation.containerName
     ?? localizeFallback(`${I18N}.fallback.container`, "Container");
 
@@ -151,15 +193,7 @@ export function renderRejection(data) {
   return null;
 }
 
-/**
- * Who should see a rejection.
- *
- * A player overfilling their own backpack is nobody else's business, so the
- * default is the acting user plus whichever GMs are online to notice a rule
- * they may want to relax.
- * @returns {string[]} user ids
- */
-export function resolveNotificationTargets(scope, {
+function resolveNotificationTargets(scope, {
   actor = null,
   self = game.user?.id ? [game.user.id] : []
 } = {}) {
@@ -185,8 +219,56 @@ function isBypassed(options) {
   return options?.[MODULE_ID]?.bypass === true;
 }
 
+function installBatchOperationGuards(enforceCandidates) {
+  const ItemClass = globalThis.Item?.implementation;
+  if (typeof ItemClass?._preCreateOperation !== "function"
+      || typeof ItemClass?._preUpdateOperation !== "function") {
+    return false;
+  }
+
+  const patchFlag = `__${MODULE_ID}_batchEnforced`;
+  if (ItemClass[patchFlag]) return true;
+
+  const origPreCreateOperation = ItemClass._preCreateOperation;
+  ItemClass._preCreateOperation = async function preCreateWithWeightyRules(documents, operation, user) {
+    const allowed = await origPreCreateOperation.call(this, documents, operation, user);
+    if (allowed === false) return false;
+    if (isBypassed(operation) || !documents?.length) return allowed;
+
+    const actor = operation?.parent ?? documents[0]?.parent;
+    if (!actor?.items) return allowed;
+
+    const candidates = documents.map(doc => makeItemCandidate(doc));
+    return enforceCandidates(actor, candidates) ? allowed : false;
+  };
+
+  const origPreUpdateOperation = ItemClass._preUpdateOperation;
+  ItemClass._preUpdateOperation = async function preUpdateWithWeightyRules(documents, operation, user) {
+    const allowed = await origPreUpdateOperation.call(this, documents, operation, user);
+    if (allowed === false) return false;
+    if (isBypassed(operation) || !documents?.length) return allowed;
+
+    const actor = operation?.parent ?? documents[0]?.parent;
+    if (!actor?.items) return allowed;
+
+    const updates = operation?.updates ?? [];
+    const candidates = [];
+    for (let i = 0; i < documents.length; i++) {
+      const changes = updates[i];
+      if (!isRelevantItemChange(changes)) continue;
+      candidates.push(makeItemCandidate(documents[i], changes));
+    }
+    if (!candidates.length) return allowed;
+
+    return enforceCandidates(actor, candidates) ? allowed : false;
+  };
+
+  Object.defineProperty(ItemClass, patchFlag, { value: true, enumerable: false });
+  LOG.info("Installed batch item operation enforcement guards");
+  return true;
+}
+
 export function registerEnforcementHooks({ socket }) {
-  // Facts only; each recipient builds the text itself (see renderRejection).
   const notify = (payload, actor, self) => {
     const targets = resolveNotificationTargets(getModuleSetting("notifyScope"), { actor, self });
     socket.executeForUsers("notifyExceedRemote", targets, payload);
@@ -212,10 +294,6 @@ export function registerEnforcementHooks({ socket }) {
     LOG.info("capacity exceeded", data);
   };
 
-  /**
-   * Check items on one actor as they would be after a change, notify about the
-   * rule(s) broken, and say whether the change may go ahead.
-   */
   const enforceCandidates = (actor, candidates, self) => {
     const block = getModuleSetting("enforceMode") === "block";
     const outcome = evaluateContainerChange(actor, candidates, { stopOnRestriction: block });
@@ -239,31 +317,22 @@ export function registerEnforcementHooks({ socket }) {
     return true;
   };
 
-  const enforceProjectedItemChange = (item, changes, options, { isCreate }) => {
-    if (isBypassed(options)) return;
-    const actor = item?.parent;
-    if (!actor?.items) return;
-    if (!isCreate && !isRelevantItemChange(changes)) return;
+  if (!installBatchOperationGuards(enforceCandidates)) {
+    const enforceProjectedItemChange = (item, changes, options, { isCreate }) => {
+      if (isBypassed(options)) return;
+      const actor = item?.parent;
+      if (!actor?.items) return;
+      if (!isCreate && !isRelevantItemChange(changes)) return;
+      return enforceCandidates(actor, [makeItemCandidate(item, changes)]) ? undefined : false;
+    };
+    Hooks.on("preCreateItem", (item, data, options) => (
+      enforceProjectedItemChange(item, data, options, { isCreate: true })
+    ));
+    Hooks.on("preUpdateItem", (item, changes, options) => (
+      enforceProjectedItemChange(item, changes, options, { isCreate: false })
+    ));
+  }
 
-    // ponytail: each document is projected alone. Foundry strips `data` from the
-    // options preCreateItem receives, so a container dropped together with its
-    // contents is weighed empty and its contents arrive unchecked. Seeing the
-    // whole batch needs a `_preCreateOperation` override; do that if users hit it.
-    // Item Piles batches are checked whole in its own pre-hooks (below).
-    return enforceCandidates(actor, [makeItemCandidate(item, changes)]) ? undefined : false;
-  };
-
-  Hooks.on("preCreateItem", (item, data, options) => (
-    enforceProjectedItemChange(item, data, options, { isCreate: true })
-  ));
-  Hooks.on("preUpdateItem", (item, changes, options) => (
-    enforceProjectedItemChange(item, changes, options, { isCreate: false })
-  ));
-
-  // Item Piles operations run on a GM client, so the acting player is found
-  // among the receiving actor's owners. In warn mode the guard warns and lets
-  // the operation run: the document hooks above see each item alone and miss
-  // a container that arrives with its contents.
   const itemPilesGuarded = registerItemPilesGuards(({ actor, itemsToCreate = [], itemsToUpdate = [] }) => {
     if (!actor?.items) return true;
     const candidates = [

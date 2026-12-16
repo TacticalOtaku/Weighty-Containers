@@ -1,6 +1,6 @@
 {
   "name": "weighty-containers",
-  "version": "3.10.1",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
@@ -11,7 +11,7 @@
     "test": "node --test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "check": "npm run lint && npm test",
+    "check": "node tools/check-project.mjs && npm run lint && npm test",
     "deploy": "node tools/deploy.mjs",
     "package": "node tools/package.mjs",
     "release": "npm run check && npm run package"

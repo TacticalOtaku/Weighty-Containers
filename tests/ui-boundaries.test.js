@@ -45,10 +45,10 @@ test("public dialog opener returns a rendered and centered ApplicationV2", async
     }
   };
 
-  const { openReductionDialog } = await import(
+  const { openRulesDialog } = await import(
     "../scripts/ui/container-rules-app.js?position-regression"
   );
-  const app = await openReductionDialog({
+  const app = await openRulesDialog({
     id: "container",
     uuid: "Actor.actor.Item.container",
     name: "Container",

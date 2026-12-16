@@ -54,7 +54,10 @@ test("D&D5e adapter builds deduplicated rule catalogs and resolves token labels"
       armorTypes: { light: "Light Armor" },
       equipmentTypes: { light: "Light Armor", clothing: "Clothing" },
       itemProperties: { mgc: { label: "Magical" } },
-      validProperties: { weapon: ["mgc", "thr"] }
+      validProperties: {
+        weapon: ["mgc", "thr"],
+        consumable: Object.assign(new Set(["mgc"]), { ammo: new Set(["ret"]) })
+      }
     }
   };
 
@@ -72,6 +75,8 @@ test("D&D5e adapter builds deduplicated rule catalogs and resolves token labels"
   assert.deepEqual(ammoNested.options.map(o => o.value), ["arrow"]);
 
   assert.deepEqual(getRuleTokenLabels("requiredProperties", ["mgc", "custom"]), ["Magical", "custom"]);
+  const consumableProps = catalogs.requiredProperties.find(g => g.key === "validProperties-consumable");
+  assert.equal(consumableProps.options.some(o => o.value === "ret"), true, "nested Set property is included");
 });
 
 test("D&D5e adapter falls back safely before Foundry globals are ready", () => {

@@ -7,7 +7,7 @@ export const RULE_SELECTION_NAMES = Object.freeze([
   "forbiddenProperties"
 ]);
 
-export const RULE_CONFIG_KEYS = Object.freeze([
+const RULE_CONFIG_KEYS = Object.freeze([
   "reductionPct",
   ...RULE_SELECTION_NAMES,
   "propertyMatchMode"
@@ -81,15 +81,16 @@ export function makeContainerConfigUpdate(config = {}) {
   };
 }
 
+function sameTokenSets(left, right) {
+  const a = uniqueTokens(left).sort();
+  const b = uniqueTokens(right).sort();
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
 export function containerConfigMatches(containerItem, config = {}) {
   const saved = getContainerRuleConfig(containerItem);
-  const sameTokens = (left, right) => {
-    const a = uniqueTokens(left).sort();
-    const b = uniqueTokens(right).sort();
-    return a.length === b.length && a.every((value, index) => value === b[index]);
-  };
   return saved.reductionPct === normalizeReductionPct(config.reductionPct)
-    && RULE_SELECTION_NAMES.every(name => sameTokens(saved[name], config[name]))
+    && RULE_SELECTION_NAMES.every(name => sameTokenSets(saved[name], config[name]))
     && saved.propertyMatchMode === (config.propertyMatchMode === "any" ? "any" : "all");
 }
 
@@ -109,13 +110,17 @@ function getItemMatchTokens(itemData, weaponTypeMap = {}) {
     add(typeData.identifier);
     add(weaponTypeMap[typeData.value]);
   }
-
-  const attackType = itemData?.system?.attackType;
-  add(typeof attackType === "function" ? null : attackType);
-  // Properties are deliberately not subtype tokens: they have their own
-  // required/forbidden rules, and letting them satisfy a subtype rule makes
-  // any property key that happens to share a subtype's name slip through.
+  add(itemData?.system?.attackType);
+  // Properties are matched exclusively by required/forbidden property rules,
+  // never as subtype tokens.
   return tokens;
+}
+
+function matchesRequiredProperties(restrictions, propertyTokens) {
+  if (!restrictions.requiredProperties.length) return true;
+  return restrictions.propertyMatchMode === "any"
+    ? restrictions.requiredProperties.some(token => propertyTokens.has(token))
+    : restrictions.requiredProperties.every(token => propertyTokens.has(token));
 }
 
 export function validateContainerRestrictions(
@@ -144,10 +149,7 @@ export function validateContainerRestrictions(
   }
 
   const propertyTokens = getItemPropertyTokens(itemData);
-  const requiredMatches = restrictions.propertyMatchMode === "any"
-    ? restrictions.requiredProperties.some(token => propertyTokens.has(token))
-    : restrictions.requiredProperties.every(token => propertyTokens.has(token));
-  if (restrictions.requiredProperties.length && !requiredMatches) {
+  if (!matchesRequiredProperties(restrictions, propertyTokens)) {
     return { ok: false, reason: "property", restrictions };
   }
 
@@ -163,7 +165,7 @@ export function validateContainerRestrictions(
  *
  * A preset is a partial config: only the keys it names are applied, so a
  * "quiver" preset can constrain contents without touching the weight
- * reduction the GM already dialled in.
+ * reduction already set.
  */
 const BUILT_IN_PRESETS = [
   {
@@ -182,9 +184,6 @@ const BUILT_IN_PRESETS = [
     id: "wc.quiver",
     label: `${I18N}.presets.quiver`,
     icon: "fa-solid fa-arrow-right",
-    // dnd5e 5.x calls this consumable subtype `ammo`. Listing a speculative
-    // `ammunition` alias alongside it does nothing except show up as a raw
-    // token wherever the selection is rendered back as labels.
     config: { allowedTypes: ["consumable"], allowedSubtypes: ["ammo"] }
   },
   {
@@ -222,6 +221,14 @@ const BUILT_IN_PRESETS = [
 
 const presetRegistry = new Map(BUILT_IN_PRESETS.map(preset => [preset.id, preset]));
 
+function sanitizePresetConfig(rawConfig) {
+  const config = {};
+  for (const key of RULE_CONFIG_KEYS) {
+    if (key in rawConfig) config[key] = rawConfig[key];
+  }
+  return Object.keys(config).length ? config : null;
+}
+
 /**
  * Add or replace a preset.
  * @param {Object} preset
@@ -229,11 +236,8 @@ const presetRegistry = new Map(BUILT_IN_PRESETS.map(preset => [preset.id, preset
  */
 export function registerRulePreset(preset) {
   if (!preset?.id || !preset.config || typeof preset.config !== "object") return false;
-  const config = {};
-  for (const key of RULE_CONFIG_KEYS) {
-    if (key in preset.config) config[key] = preset.config[key];
-  }
-  if (!Object.keys(config).length) return false;
+  const config = sanitizePresetConfig(preset.config);
+  if (!config) return false;
   presetRegistry.set(preset.id, {
     id: preset.id,
     label: preset.label ?? preset.id,

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────
-// Weighty Containers - Foundry VTT v14.367 / dnd5e 5.3.3
+// Weighty Containers - Foundry VTT v14.371 / dnd5e 6.1.2
 // ─────────────────────────────────────────────────────────
 
 import { installPublicApi } from "./foundry/api.js";
@@ -7,6 +7,7 @@ import { registerEnforcementHooks, renderRejection } from "./foundry/enforcement
 import { LOG } from "./foundry/logger.js";
 import { registerContainerPatch, registerModuleSettings } from "./foundry/runtime.js";
 import { WCSocket } from "./foundry/socket.js";
+import { registerThemeRoot } from "./foundry/theme-root.js";
 import { registerSheetUiHooks } from "./ui/sheet-hooks.js";
 
 const wcSocket = new WCSocket();
@@ -31,6 +32,7 @@ Hooks.once("ready", () => {
 
   registerEnforcementHooks({ socket: wcSocket });
   registerSheetUiHooks();
+  registerThemeRoot();
   installPublicApi();
 
   LOG.info("ready", {

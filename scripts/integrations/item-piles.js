@@ -7,7 +7,7 @@
 // cancel the operation before anything is written.
 // ─────────────────────────────────────────────────────────
 
-export const ITEM_PILES_ID = "item-piles";
+const ITEM_PILES_ID = "item-piles";
 export const ITEM_PILES_DND5E_ID = "itempilesdnd5e";
 
 const target = (source, sourceUpdates, actor, updates) => [{ actor, ...updates }];

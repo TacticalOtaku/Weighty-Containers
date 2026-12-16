@@ -144,6 +144,24 @@ test("patchComputeCapacity and directContentsWeight share core weight rules when
     contents: Promise.resolve([sub, potion])
   }));
   assert.equal(await directContentsWeight(asyncData), 3);
+
+  // When capacity.weight.units differs from weight.units, computeCapacity converts into capacity.weight.units.
+  const mixedContainerData = makeContainerDataClass(20, {
+    computeCapacity: async () => ({ value: 20, max: 5, pct: 100 })
+  });
+  withContainerClass(mixedContainerData, () => {
+    patchContainerDataGetters({ includeNested: () => false });
+  });
+  const mixedBag = container(50, {
+    weight: { value: 1, units: "kg" },
+    capacity: { weight: { value: 5, units: "kg" } },
+    currencyWeight: 0,
+    contents: [sub, potion] // 6 lb raw = 3 lb reduced = 1.2 kg
+  });
+  mixedBag.system.weight.units = "lb";
+  const mixedCapacity = await new mixedContainerData(mixedBag).computeCapacity();
+  assert.equal(mixedCapacity.value, 1.2);
+  assert.ok(Math.abs(mixedCapacity.pct - 24) < 1e-9);
 });
 
 test("getModuleSetting falls back to canonical defaults when settings are absent or throw", t => {

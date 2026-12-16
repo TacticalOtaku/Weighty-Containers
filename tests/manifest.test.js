@@ -41,7 +41,11 @@ test("the download URL points at this version's release archive", async () => {
   assert.match(download, new RegExp(`/v${escaped}/weighty-containers-v${escaped}\\.zip$`));
 });
 
-test("manifest is verified for Foundry 14.367", async () => {
+test("manifest is verified for Foundry 14.371 and dnd5e 6.1.2", async () => {
   const manifest = await readJson("module.json");
-  assert.equal(manifest.compatibility.verified, "14.367");
+  assert.equal(manifest.compatibility.minimum, "14.371");
+  assert.equal(manifest.compatibility.verified, "14.371");
+  const system = manifest.relationships.systems.find(entry => entry.id === "dnd5e");
+  assert.equal(system?.compatibility?.minimum, "6.1.2");
+  assert.equal(system?.compatibility?.verified, "6.1.2");
 });

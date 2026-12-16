@@ -1,6 +1,6 @@
 import { LOG_LEVELS, MODULE_ID } from "../constants.js";
 
-export class WCLogger {
+class WCLogger {
   constructor() {
     this.level = "warn";
     // Kept regardless of level, so `weightyCont.dumpLog()` can show what led up

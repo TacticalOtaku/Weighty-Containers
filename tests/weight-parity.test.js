@@ -1,5 +1,5 @@
 // Regressions for the ways the module used to disagree with dnd5e's own
-// numbers. Each case here shipped wrong in 3.4.0.
+// numbers.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,16 +8,14 @@ import {
   ItemCollectionView,
   computeActorCarriedLbs,
   computeAdjustedLoad,
-  computeContentsCount,
-  createProjectedActor,
-  findCapacityViolations
+  evaluateContainerChanges,
+  getContainerLoadSnapshot
 } from "../scripts/core/containers.js";
 import {
   DEFAULT_UNIT_CONVERSION,
   convertWeightToLbs,
   getCapacityCount,
   isWeightlessContainer,
-  lbsPerUnit,
   normalizeUnitConversionTable
 } from "../scripts/core/weight.js";
 
@@ -56,7 +54,7 @@ const item = ({
 const actor = items => ({ items: new ItemCollectionView(items) });
 
 test("kilograms use dnd5e's 2.5 lb conversion, not the physical one", () => {
-  assert.equal(lbsPerUnit("kg"), 2.5);
+  assert.equal(convertWeightToLbs(1, "kg"), 2.5);
   assert.equal(DEFAULT_UNIT_CONVERSION.kg, 2.5);
 });
 
@@ -66,11 +64,10 @@ test("unit conversion tables are normalized statelessly from CONFIG.DND5E.weight
     st: { conversion: 14 },
     bad: { conversion: 0 }
   });
-  assert.equal(lbsPerUnit("kg", unitTable), 3);
-  assert.equal(lbsPerUnit("st", unitTable), 14);
-  assert.equal(lbsPerUnit("bad", unitTable), null, "a zero factor is rejected, leaving the unit unknown");
-  assert.equal(convertWeightToLbs(3, "bad", "lb", unitTable), 3, "unknown units pass through unchanged");
-  assert.equal(lbsPerUnit("kg"), 2.5, "default conversion table stays untouched");
+  assert.equal(convertWeightToLbs(1, "kg", "lb", unitTable), 3);
+  assert.equal(convertWeightToLbs(1, "st", "lb", unitTable), 14);
+  assert.equal(convertWeightToLbs(3, "bad", "lb", unitTable), 3, "zero factor is rejected, leaving the unit unknown");
+  assert.equal(convertWeightToLbs(1, "kg"), 2.5, "default conversion table stays untouched");
 });
 
 test("a container's reduction reaches items in its sub-containers", () => {
@@ -84,11 +81,8 @@ test("a container's reduction reaches items in its sub-containers", () => {
   assert.equal(computeActorCarriedLbs(subject), 7.5);
 });
 
-// dnd5e applies `weightlessContents` in exactly one place: ContainerData
-// #totalWeight, which is what a *parent* sees. #contentsWeight — and therefore
-// computeCapacity() and the capacity bar — ignores the property entirely. So
-// the contents still fill the bag's own gauge; they just stop weighing on
-// whatever carries the bag.
+// dnd5e applies `weightlessContents` in ContainerData#totalWeight (seen by
+// parents), while #contentsWeight and computeCapacity() ignore it.
 test("weightlessContents hides contents from the carrier, not from the bag's own gauge", () => {
   const bag = item({
     id: "bag",
@@ -165,14 +159,14 @@ test("item-count capacity is enforced, including sub-container contents", () => 
   const first = item({ id: "first", container: "pouch", quantity: 2 });
   const current = actor([pouch, first]);
   assert.equal(getCapacityCount(pouch), 2);
-  assert.equal(computeContentsCount(current, "pouch"), 2);
+  assert.equal(getContainerLoadSnapshot(current, "pouch").count, 2);
 
-  const projected = createProjectedActor(current, item({ id: "second", container: "pouch" }));
-  const violations = findCapacityViolations(current, projected);
-  assert.equal(violations.length, 1);
-  assert.equal(violations[0].kind, "count");
-  assert.equal(violations[0].capacity, 2);
-  assert.equal(violations[0].after, 3);
+  const outcome = evaluateContainerChanges(current, [item({ id: "second", container: "pouch" })]);
+  assert.equal(outcome.ok, false);
+  const violation = outcome.capacityViolation;
+  assert.equal(violation.kind, "count");
+  assert.equal(violation.capacity, 2);
+  assert.equal(violation.after, 3);
 });
 
 test("a cycle does not poison the memo for a container reached legitimately", () => {

@@ -236,4 +236,21 @@ test("search narrows the rows, and bulk selection only takes what is visible", (
 
   controller.bulkVisible("allowedSubtypes", true);
   assert.deepEqual(rules.allowedSubtypes, ["martialr"]);
+
+  const subtypesSearch = subtypes.querySelector("[data-select-search]");
+  const emptyEl = subtypes.querySelector("[data-select-empty]");
+  const searchClear = subtypes.querySelector(".cr-search-clear");
+  subtypesSearch.value = "does-not-exist";
+  controller.applyFilter(subtypes);
+  assert.equal(emptyEl.hidden, false);
+  assert.equal(searchClear.hidden, false);
+
+  controller.clearSearch(subtypes);
+  assert.equal(subtypesSearch.value, "");
+  assert.equal(emptyEl.hidden, true);
+  assert.equal(searchClear.hidden, true);
+  assert.deepEqual(
+    controller.visibleRowInputs(subtypes).map(input => input.value),
+    ["simplem", "martialr", "potion", "ammo"]
+  );
 });

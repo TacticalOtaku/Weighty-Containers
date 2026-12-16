@@ -1,26 +1,29 @@
 # Foundry V14 release smoke test
 
-Run this checklist in Foundry `14.367` with D&D5e `5.3.3`. libWrapper is no longer
-required. Run steps 12–15 with a second browser signed in as a **player** who
+Run this checklist in Foundry `14.371` with D&D5e `6.1.2`. libWrapper is no longer
+required. Run steps 12–16 with a second browser signed in as a **player** who
 owns the test character — a lot of the module's behaviour only differs there.
 
 ## Rules dialog
 
-### Anvil 2 visual regression
+### UI and automatic theme regression
 
-- Open the rules dialog with Foundry light and dark themes and module theme Auto.
-- Pin the module to the opposite theme, change Foundry theme, and verify the pin holds.
-- Return to Auto and verify Foundry's theme is followed. Reopen to verify the client preference persists.
-- Keep two rules windows open and change module theme; both should update without losing drafts.
-- Change a rule and close: the confirmation should share the module theme. Continue preserves
-  the draft; discard retains its existing behavior.
+- Switch Foundry's UI color scheme between Dark (`Night`) and Light (`Parchment`) while
+  a Container Rules window is open; verify it updates smoothly without losing drafts.
+- Open two rules windows and confirm both update together when Foundry's theme changes.
+- Change a rule and close: the confirmation dialog must share Foundry's active theme.
+  Continue preserves the draft; discard closes cleanly.
+- Open a container inside a locked compendium as GM and confirm the locked read-only banner displays.
+- Open a container on a Tidy5e container sheet (`Tidy5eContainerSheetQuadrone`) if installed and
+  verify the header gear button and active-rules dot indicator appear.
 - Inspect all three tabs at 880px and 400px width, including long Russian labels.
-  Preset descriptions must wrap, tab labels remain visible, and Save stays accessible.
-- Open each multiselect near the bottom of the window and resize/move the window;
-  panels must remain readable and preserve their existing positioning behavior.
-- Use keyboard focus and OS reduced-motion mode. Focus rings remain visible;
-  decorative motion stops and the window is never blank.
-- Verify GM editing and player read-only mode with both palettes.
+  Preset descriptions must wrap, tab labels stay visible, quick reduction pills (`0%`–`100%`)
+  work, and Save stays accessible.
+- Open each multiselect near the bottom of the window, scroll `.cr-panes` / resize the window,
+  and search for a non-matching term to verify the empty state and **Clear search** button.
+- Use Left/Right/Home/End arrow keys across the tab bar, keyboard focus rings, and OS
+  reduced-motion / Foundry low-performance mode; decorative motion stops cleanly.
+- Verify GM editing and player read-only mode in both palettes.
 - In a long subtype/property list, scroll to Shield (or another late option)
   and click its label. Search, options and count must stay visible. Repeat with
   End/Home + Space and with a group checkbox; only the options area should scroll.
@@ -65,6 +68,8 @@ Do this once with **Metric Weight Units off** and once with it **on**.
     **not** the other players (setting: *Who sees rejections*). As that player, open a
     container sheet: the header shows an eye icon, and the rules open read-only — banner
     shown, no presets, no Save.
+16. Drop multiple items or a full sub-container (`createWithContents` / batch move) into
+    a restricted or nearly-full container and verify combined limits block (or warn) atomically.
 
 Expected result: no console errors from `weighty-containers`, the rules window remains
 floating, saved flags survive reopening the item, and no number the module renders

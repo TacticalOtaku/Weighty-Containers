@@ -112,10 +112,10 @@ test("getCarriedShare computes real compounded and weightless shares through the
   });
 });
 
-test("openReductionDialog stays available for pre-API callers", async () => {
-  const api = buildPublicApi({ openRulesDialog: async () => "opened" });
-  assert.equal(api.openReductionDialog, api.openRulesDialog);
-  assert.equal(await api.openReductionDialog({}), "opened");
+test("public api exposes API v3 without legacy aliases", () => {
+  const api = buildPublicApi();
+  assert.equal(api.apiVersion, 3);
+  assert.equal(api.openReductionDialog, undefined);
 });
 
 test("getContainerLoad reports real adjusted load and capacity in metric and imperial units", () => {

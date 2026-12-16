@@ -1,7 +1,7 @@
 # Weighty Containers architecture
 
-A map of the code for anyone extending it. Supported platform: Foundry VTT 14.367, dnd5e 5.3.3; socketlib optional.
-The public API is documented in [`API.md`](../API.md), the window design system in [`DESIGN.md`](../DESIGN.md).
+A map of the code for anyone extending it. Supported platform: Foundry VTT `14.371`, `dnd5e` `6.1.2`; `socketlib` optional.
+The public API is documented in [`API.md`](../API.md).
 
 ## Layers
 
@@ -12,18 +12,25 @@ scripts/
   core/              pure logic — no game/ui/Hooks access, unit tested in plain Node
     weight.js          stateless unit conversion, own weight, capacity
     rules.js           container rule schema, flag persistence mapping, content validation, rule presets
+    theme.js           motion cap calculation (`full` | `reduced` | `off`)
     containers.js      adjusted/direct load, actor carried weight, carried share, change evaluation (cycles detected)
   integrations/
-    dnd5e.js           weight units, rule catalogs & labels, weapon types, currency weight, encumbrance item filter
+    dnd5e.js           weight units, cached rule catalogs & labels, weapon types, currency weight, encumbrance filter
     item-piles.js      Item Piles pre-hooks that put items on an actor (optional module)
   foundry/           everything that touches the Foundry runtime
-    runtime.js         module settings defaults & safe readers, the ContainerData patch
+    runtime.js         module settings defaults & safe readers, ContainerData contentsWeight/computeCapacity patch
     containers.js      host-bound container operations binding core, dnd5e and runtime settings
-    enforcement.js     preCreateItem / preUpdateItem rules and socket notifications
-    api.js             the public API object and its hooks
+    enforcement.js     batch _preCreateOperation / _preUpdateOperation + preCreateItem / preUpdateItem guards & sockets
+    theme-root.js      automatic Foundry dark/light & OS reduced-motion sync onto `.wc-app` windows
+    api.js             the public API v3 object and its hooks
     socket.js          socketlib facade with a native-socket fallback
     logger.js, debug.js
-  ui/                the container rules window (ApplicationV2), state, unified multiselect widget and sheet hooks
+  ui/                ContainerRulesApp (ApplicationV2), state, multiselect widget and renderDocumentSheetV2 hooks
+styles/
+  tokens.css         bundled OFL fonts (`Onest`, `Unbounded`, `JetBrains Mono`) and Night/Parchment tokens
+  frame.css          `.wc-app` window chrome, dialogs, scrollbars, motion gates, `.wc-inline-gear`
+  container-rules.css  rules editor layout and multiselect panel styles
+assets/fonts/        self-hosted WOFF2 variable fonts and OFL licenses
 ```
 
 The dependency direction is one-way: `ui` → `foundry` / `integrations` → `core`. Core functions receive what they
@@ -31,10 +38,7 @@ need from the runtime as arguments (`computeAdjustedLoad(actor, id, { defaultUni
 
 ## How the reduction reaches dnd5e
 
-`foundry/runtime.js` patches dnd5e's `ContainerData#contentsWeight` getter at `setup` and scales it by the
-container's reduction. dnd5e builds `totalWeight` and the actor's encumbrance on that getter, so the capacity bar,
-inventory rows and the encumbrance track all show the reduction from one patch, with no second implementation. If the
-patch cannot be installed at `setup` it is retried at `ready`, followed by one re-preparation of the actors.
+`foundry/runtime.js` patches dnd5e's `ContainerData#contentsWeight` getter and `computeCapacity` at `setup` so container reductions and mixed weight/capacity units stay consistent across sheets, capacity bars, and encumbrance tracks. If the patch cannot be installed at `setup` it is retried at `ready`, followed by one re-preparation of the actors.
 
 Weights use dnd5e's own unit table (`CONFIG.DND5E.weightUnits`, where a kilogram is 2.5 lb). Actor Inventory Manager
 relies on the same table; any other factor makes the two modules disagree.
@@ -67,16 +71,9 @@ keep the module id.
 
 ## Checks
 
-`npm run check` runs ESLint and the `node --test` suite. `tools/preview-ui.mjs` renders the real templates in both
-themes for visual review, and `tools/check-multiselect.mjs` drives the option lists with mouse and keyboard in a real
-browser; both take `<Foundry resources/app> <node_modules with playwright>` and launch Playwright's Chromium (with
-fallback to Edge, or `PLAYWRIGHT_CHANNEL` / `PLAYWRIGHT_EXECUTABLE_PATH`).
+`npm run check` runs `tools/check-project.mjs` (manifest, ESM imports, locale parity), ESLint, and the `node --test` suite.
+`tools/preview-ui.mjs` renders the real templates in Night and Parchment palettes for visual review, and
+`tools/check-multiselect.mjs` drives the option lists with mouse and keyboard in a real browser; both take
+`<Foundry resources/app> <node_modules with playwright>` and launch Playwright's Chromium (with fallback to Edge, or
+`PLAYWRIGHT_CHANNEL` / `PLAYWRIGHT_EXECUTABLE_PATH`).
 `tests/manual/foundry-v14-smoke.md` is the in-world scenario.
-
-## Known limits
-
-- A container dropped together with its contents (outside Item Piles) is projected alone: Foundry does not pass the rest of the batch to
-  `preCreateItem`, so that drop is not capacity-checked (see the `ponytail:` note in `foundry/enforcement.js`).
-- dnd5e's own capacity bar compares `capacity.weight.value` with contents weighed in the container's `weight.units`
-  without converting. The module converts, so a container whose two units differ can show a bar that disagrees with
-  what enforcement allows. Keep both units the same.

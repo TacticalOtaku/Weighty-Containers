@@ -21,16 +21,13 @@ const SUBTYPE_CATALOGS = [
   { key: "lootTypes", labelKey: "lootTypes", types: ["loot"] }
 ];
 
-// dnd5e 3.0 folded the per-type property tables into one `itemProperties`
-// table plus `validProperties`; the old tables no longer exist.
 const PROPERTY_CATALOGS = [
   { key: "itemProperties", labelKey: "itemProperties" }
 ];
 
 /**
  * Item types that can physically sit inside a container. Everything else
- * dnd5e registers (class, spell, feat, facility, ...) is noise in the rules
- * dialog.
+ * dnd5e registers (class, spell, feat, facility, ...) is excluded.
  */
 const PHYSICAL_ITEM_TYPES = [
   "weapon", "consumable", "equipment", "tool", "loot", "container"
@@ -39,6 +36,9 @@ const PHYSICAL_ITEM_TYPE_SET = new Set(PHYSICAL_ITEM_TYPES);
 
 let cachedRawUnitTable = null;
 let cachedNormalizedUnitTable = DEFAULT_UNIT_CONVERSION;
+
+let cachedCatalogState = null;
+const cachedLabelMaps = new WeakMap();
 
 function getConfig() {
   return globalThis.CONFIG ?? {};
@@ -85,6 +85,10 @@ export function getUnitConversionTable() {
 
 /** The unit dnd5e is configured to display weights in. */
 export function getSystemWeightUnit() {
+  const settings = globalThis.dnd5e?.settings;
+  if (settings && typeof settings.metricWeightUnits === "boolean") {
+    return settings.metricWeightUnits ? "kg" : "lb";
+  }
   return getSetting("dnd5e", "metricWeightUnits") ? "kg" : "lb";
 }
 
@@ -92,18 +96,15 @@ export function lbsToDisplay(lbs) {
   return lbsToUnit(lbs, getSystemWeightUnit(), getUnitConversionTable());
 }
 
-/** Whether dnd5e is counting coin weight at all. */
-export function isCurrencyWeightEnabled() {
+function isCurrencyWeightEnabled() {
   return getSetting("dnd5e", "currencyWeight") === true;
 }
 
 /**
  * Weight of a currency block, reproducing dnd5e's own arithmetic.
  *
- * The result is in the *display* unit (kg when dnd5e shows metric weights),
- * because dnd5e divides the coin count by that unit's coins-per-weight. The
- * Item Piles D&D 5e bridge keeps coins in the same `system.currency` fields,
- * so coins it moves weigh the same.
+ * The result is in the display unit (kg when dnd5e shows metric weights),
+ * matching dnd5e's `currencyPerWeight` divisors.
  */
 export function currencyWeightOf(currency) {
   if (!currency || !isCurrencyWeightEnabled()) return 0;
@@ -121,9 +122,8 @@ export function currencyWeightOf(currency) {
 
 /**
  * Weight of the coins inside a container, in pounds. Prefers dnd5e's own
- * `currencyWeight` getter (which is in the container's `weight.units`); when
- * absent on plain-object projections, falls back to `currencyWeightOf` (which
- * is in the display unit) and converts from that unit.
+ * `currencyWeight` getter (in the container's `weight.units`); falls back to
+ * `currencyWeightOf` (in the display unit) on plain-object projections.
  */
 export function containerCurrencyLbs(containerItem) {
   const unitTable = getUnitConversionTable();
@@ -159,9 +159,10 @@ export function actorCurrencyLbs(actor) {
 /** Short label for a weight unit, e.g. "lb" or "kg", localized when possible. */
 export function getWeightUnitLabel(unit) {
   const key = unit || getSystemWeightUnit();
-  const abbreviation = getDnd5eConfig().weightUnits?.[key]?.abbreviation;
-  if (!abbreviation) return key;
-  return localizeLabel(abbreviation, key);
+  const entry = getDnd5eConfig().weightUnits?.[key];
+  const label = entry?.abbreviation ?? entry?.label;
+  if (!label) return key;
+  return localizeLabel(label, key);
 }
 
 /**
@@ -195,6 +196,15 @@ function optionsFromConfig(config) {
     for (const [value, label] of config.entries()) addOption(options, value, label);
   } else if (Array.isArray(config) || config instanceof Set) {
     for (const value of config) addOption(options, value);
+    // dnd5e attaches subtype-specific validProperties (e.g. validProperties.consumable.ammo)
+    // as own enumerable properties on the parent Set.
+    if (config instanceof Set) {
+      for (const nested of Object.values(config)) {
+        if (nested && (nested instanceof Set || Array.isArray(nested))) {
+          for (const value of nested) addOption(options, value);
+        }
+      }
+    }
   } else if (typeof config === "object") {
     for (const [value, label] of Object.entries(config)) {
       if (label && typeof label === "object" && !Array.isArray(label)) {
@@ -231,11 +241,6 @@ function valuesFromConfig(config) {
   return values;
 }
 
-/**
- * Options of a catalog that are not already offered by an earlier group.
- * dnd5e's catalogs overlap (equipment types contain every armor type), and
- * the same checkbox twice in one list only reads as a bug.
- */
 function takeUnseen(options, seen) {
   return options.filter(option => {
     if (seen.has(option.value)) return false;
@@ -355,39 +360,65 @@ function buildPropertyGroups(dnd5eConfig) {
 
 /**
  * Rule selection catalogs derived from dnd5e configuration tables.
+ * Cached while active config tables and language remain identical.
  */
 export function getRuleCatalogs() {
   const dnd5eConfig = getDnd5eConfig();
+  const docTypes = globalThis.game?.system?.documentTypes?.Item ?? null;
+  const typeLabels = getConfig().Item?.typeLabels ?? null;
+  const lang = currentLang();
+  const localize = globalThis.game?.i18n?.localize ?? null;
+
+  if (cachedCatalogState
+      && cachedCatalogState.dnd5eConfig === dnd5eConfig
+      && cachedCatalogState.docTypes === docTypes
+      && cachedCatalogState.typeLabels === typeLabels
+      && cachedCatalogState.lang === lang
+      && cachedCatalogState.localize === localize) {
+    return cachedCatalogState.catalogs;
+  }
+
   const propertyGroups = buildPropertyGroups(dnd5eConfig);
-  return {
+  const catalogs = {
     allowedTypes: buildItemTypeGroups(),
     allowedSubtypes: buildSubtypeGroups(dnd5eConfig),
     requiredProperties: propertyGroups,
     forbiddenProperties: propertyGroups
   };
+  cachedCatalogState = { dnd5eConfig, docTypes, typeLabels, lang, localize, catalogs };
+  return catalogs;
 }
 
 /**
  * Human labels for stored rule tokens, e.g. `mgc` -> "Magical".
  * Unknown tokens, or a Foundry that is not ready yet, fall back to the token.
  */
-export function getRuleTokenLabels(name, tokens, cache = new Map()) {
-  if (!cache.has(name)) {
-    const labels = new Map();
+export function getRuleTokenLabels(name, tokens, cache = null) {
+  let labels = cache?.get?.(name);
+  if (!labels) {
     try {
-      const catalogs = cache.get("__catalogs") ?? getRuleCatalogs();
-      cache.set("__catalogs", catalogs);
-      for (const group of catalogs[name] ?? []) {
-        for (const option of group.options) {
-          const key = normalizeToken(option.value);
-          if (!labels.has(key)) labels.set(key, option.label);
+      const catalogs = cache?.get?.("__catalogs") ?? getRuleCatalogs();
+      cache?.set?.("__catalogs", catalogs);
+      let byName = cachedLabelMaps.get(catalogs);
+      if (!byName) {
+        byName = new Map();
+        cachedLabelMaps.set(catalogs, byName);
+      }
+      labels = byName.get(name);
+      if (!labels) {
+        labels = new Map();
+        for (const group of catalogs[name] ?? []) {
+          for (const option of group.options) {
+            const key = normalizeToken(option.value);
+            if (!labels.has(key)) labels.set(key, option.label);
+          }
         }
+        byName.set(name, labels);
       }
     } catch {
-      labels.clear();
+      labels = new Map();
     }
-    cache.set(name, labels);
+    cache?.set?.(name, labels);
   }
-  const labels = cache.get(name);
   return parseTokenList(tokens).map(value => labels.get(value) || value);
 }

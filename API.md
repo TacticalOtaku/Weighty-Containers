@@ -2,14 +2,14 @@
 
 For modules that need container weight, capacity or content rules.
 
-`apiVersion: 2` since **3.5.0**. See [Migrating from apiVersion 1](#migrating-from-apiversion-1)
-before upgrading - the numbers changed.
+`apiVersion: 3` since **4.0.0**. See [Migrating from apiVersion 2](#migrating-from-apiversion-2)
+and [Migrating from apiVersion 1](#migrating-from-apiversion-1) before upgrading.
 
 ## Getting the API
 
 ```js
 const api = game.modules.get("weighty-containers")?.api;
-if (api?.apiVersion >= 2) {
+if (api?.apiVersion >= 3) {
   // ...
 }
 ```
@@ -124,8 +124,7 @@ taken as pounds, so metric worlds weighed coins at 1/2.5 of their weight.
   property, so nothing inside it counts toward whatever holds it (its own
   capacity still does)
 - `openRulesDialog(container, { readOnly } = {})` → opens the rules window,
-  returns the app. Defaults to read-only for non-GMs.
-- `openReductionDialog` — alias kept for callers written before 3.4.0
+  returns the app. Defaults to read-only for non-GMs and locked compendiums.
 
 ### Rule presets
 
@@ -217,6 +216,20 @@ These are fixes, so `apiVersion` stays at 2, but numbers and outcomes can change
 - **Containers created with their contents** (dnd5e's `createWithContents`)
   are weighed full, so an over-full container can no longer be dropped into a
   bag that has no room for it.
+
+## Behaviour changes in 4.0.0
+
+- **Foundry 14.371 / dnd5e 6.1.2 compatibility:** Reads `dnd5e.settings.metricWeightUnits`
+  first, traverses subtype-specific `validProperties` sets when building restriction catalogs,
+  and converts container contents to the capacity unit in `computeCapacity` / `directContentsWeight`.
+- **Batch enforcement:** Multi-item creations, updates, and `createWithContents` drops
+  are evaluated together in `_preCreateOperation` and `_preUpdateOperation`.
+
+## Migrating from apiVersion 2
+
+- **`openReductionDialog` removed:** Call `openRulesDialog(container, { readOnly } = {})`.
+- **`weightLbs` violation fields removed:** Internal and diagnostic capacity violations
+  now carry display-unit values (`before`, `after`, `capacity`, `delta`, `unit`, `kind`) only.
 
 ## Migrating from apiVersion 1
 

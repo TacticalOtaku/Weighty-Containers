@@ -33,7 +33,7 @@ import { buildDebugApi } from "./debug.js";
  * Version of the documented API surface. Bumped only on a breaking change;
  * additive changes keep the number.
  */
-export const API_VERSION = 2;
+export const API_VERSION = 3;
 
 /** Hook fired once the API is installed. Receives the api object. */
 export const HOOK_READY = `${MODULE_ID}.ready`;
@@ -42,8 +42,8 @@ export const HOOK_READY = `${MODULE_ID}.ready`;
 export const HOOK_UPDATE_RULES = `${MODULE_ID}.updateContainerRules`;
 
 async function defaultOpenRulesDialog(containerItem, options) {
-  const { openReductionDialog } = await import("../ui/container-rules-app.js");
-  return openReductionDialog(containerItem, options);
+  const { openRulesDialog } = await import("../ui/container-rules-app.js");
+  return openRulesDialog(containerItem, options);
 }
 
 /**
@@ -81,9 +81,7 @@ export function buildPublicApi({ openRulesDialog = defaultOpenRulesDialog } = {}
     openRulesDialog,
     listRulePresets,
     registerRulePreset,
-    unregisterRulePreset,
-    /** @deprecated kept for callers written against the pre-API module */
-    openReductionDialog: openRulesDialog
+    unregisterRulePreset
   };
 }
 

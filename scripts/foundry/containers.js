@@ -1,20 +1,17 @@
 import {
-  buildContainerIndex,
   computeActorCarriedLbs as computeActorCarriedLbsCore,
   computeAdjustedLoad as computeAdjustedLoadCore,
   computeContainerLoadFromContents,
-  computeContentsCount,
   evaluateContainerChanges,
-  getCarriedShare as getCarriedShareCore
+  getCarriedShare as getCarriedShareCore,
+  getContainerLoadSnapshot,
+  summarizeContainers
 } from "../core/containers.js";
 import {
-  getReductionPct,
   validateContainerRestrictions as validateContainerRestrictionsCore
 } from "../core/rules.js";
 import {
-  getCapacityCount,
   getCapacityLbs as resolveCapacityLbs,
-  isContainer,
   lbsToUnit
 } from "../core/weight.js";
 import {
@@ -59,7 +56,8 @@ export function getCapacityLbs(containerItem) {
 export function computeAdjustedLoad(actor, containerId) {
   const { load, trace } = computeAdjustedLoadCore(actor, containerId, {
     includeNested: getModuleSetting("includeNested") !== false,
-    ...hostWeightOptions()
+    ...hostWeightOptions(),
+    collectTrace: true
   });
   return { load, trace };
 }
@@ -87,32 +85,26 @@ export function validateContainerRestrictions(containerItem, itemData) {
 }
 
 export function getContainerLoad(actor, containerId) {
-  if (!actor || !containerId) return null;
-  const container = actor.items?.get?.(containerId) ?? null;
-  if (!container) return null;
+  const snapshot = getContainerLoadSnapshot(actor, containerId, {
+    includeNested: getModuleSetting("includeNested") !== false,
+    ...hostWeightOptions()
+  });
+  if (!snapshot) return null;
 
-  const { load } = computeAdjustedLoad(actor, containerId);
-  const capacityLbs = getCapacityLbs(container);
-  const hasWeightCapacity = typeof capacityLbs === "number" && capacityLbs > 0;
-  const capacityCount = getCapacityCount(container);
-  const count = computeContentsCount(actor, containerId);
-  const kind = capacityCount ? "count" : (hasWeightCapacity ? "weight" : null);
-  const [value, max] = kind === "count" ? [count, capacityCount] : [load, capacityLbs];
   const round = num => Number(Number(num).toFixed(2));
-
   return {
-    loadLbs: round(load),
-    capacityLbs: hasWeightCapacity ? round(capacityLbs) : null,
-    load: round(lbsToDisplay(load)),
-    capacity: hasWeightCapacity ? round(lbsToDisplay(capacityLbs)) : null,
-    count,
-    capacityCount,
-    kind,
+    loadLbs: round(snapshot.loadLbs),
+    capacityLbs: snapshot.capacityLbs != null ? round(snapshot.capacityLbs) : null,
+    load: round(lbsToDisplay(snapshot.loadLbs)),
+    capacity: snapshot.capacityLbs != null ? round(lbsToDisplay(snapshot.capacityLbs)) : null,
+    count: snapshot.count,
+    capacityCount: snapshot.capacityCount,
+    kind: snapshot.kind,
     unit: getSystemWeightUnit(),
-    reductionPct: getReductionPct(container),
-    pct: kind ? Math.min(100, Math.max(0, Math.round((value / max) * 100))) : null,
-    isOver: kind ? value > max : false,
-    hasCapacity: Boolean(kind)
+    reductionPct: snapshot.reductionPct,
+    pct: snapshot.pct,
+    isOver: snapshot.isOver,
+    hasCapacity: snapshot.hasCapacity
   };
 }
 
@@ -165,24 +157,18 @@ export function evaluateContainerChange(actor, candidates, { stopOnRestriction =
 }
 
 export function summarizeActorContainers(actor) {
-  const index = buildContainerIndex(actor);
-  const memo = new Map();
-  const options = {
-    includeNested: getModuleSetting("includeNested") !== false,
-    ...hostWeightOptions(),
-    index,
-    memo
-  };
   const summary = {};
-  for (const item of actor.items) {
-    if (!isContainer(item)) continue;
-    const { load, trace } = computeAdjustedLoadCore(actor, item.id, options);
+  for (const entry of summarizeContainers(actor, {
+    includeNested: getModuleSetting("includeNested") !== false,
+    ...hostWeightOptions()
+  })) {
+    const { item, capacityLbs, loadLbs, reductionPct, trace } = entry;
     summary[item.name] = {
       id: item.id,
-      capacityLbs: getCapacityLbs(item),
-      loadLbs: load,
-      loadDisplay: Number(lbsToDisplay(load).toFixed(2)),
-      reductionPct: getReductionPct(item),
+      capacityLbs,
+      loadLbs,
+      loadDisplay: Number(lbsToDisplay(loadLbs).toFixed(2)),
+      reductionPct,
       contentsWeight: item.system.contentsWeight,
       totalWeight: item.system.totalWeight,
       trace

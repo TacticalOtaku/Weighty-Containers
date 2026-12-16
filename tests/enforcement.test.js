@@ -319,3 +319,107 @@ test("Item Piles rejections reach the receiving actor's owners, not only the GM 
   hooks["item-piles-preTransferItems"]({}, {}, actor, heavy);
   assert.deepEqual(socketCalls[0].at(-1).sort(), ["gm", "u1"]);
 });
+
+test("batch _preCreateOperation blocks combined items that overflow a bag or container-with-contents", async () => {
+  const prevItem = globalThis.Item;
+  try {
+    const bag = item({ id: "bag", type: "container", capacity: 10 });
+    class FakeItem {
+      static async _preCreateOperation() {}
+      static async _preUpdateOperation() {}
+    }
+    globalThis.Item = { implementation: FakeItem };
+
+    const { actor, socketCalls } = setup([bag]);
+
+    const first = item({ id: null, container: "bag", weight: 6 });
+    const second = item({ id: null, container: "bag", weight: 6 });
+    assert.equal(
+      await FakeItem._preCreateOperation([first, second], { parent: actor }, {}),
+      false
+    );
+    assert.equal(socketCalls.length, 1);
+
+    // Container created with contents inside an overflowing outer container.
+    class NestedFakeItem {
+      static async _preCreateOperation() {}
+      static async _preUpdateOperation() {}
+    }
+    globalThis.Item = { implementation: NestedFakeItem };
+    const outer = item({ id: "outer", type: "container", capacity: 5 });
+    const nested = item({ id: "nested", type: "container", container: "outer", weight: 1 });
+    const brick = item({ id: "brick", container: "nested", weight: 6 });
+    const { actor: nestedActor, socketCalls: nestedCalls } = setup([outer]);
+    assert.equal(
+      await NestedFakeItem._preCreateOperation([nested, brick], { parent: nestedActor }, {}),
+      false
+    );
+    assert.equal(nestedCalls[0][1].containerName, "outer");
+  } finally {
+    globalThis.Item = prevItem;
+  }
+});
+
+test("batch _preUpdateOperation checks combined updates, skips unrelated changes, and respects bypass", async () => {
+  const prevItem = globalThis.Item;
+  try {
+    const bag = item({ id: "bag", type: "container", capacity: 10 });
+    const swordA = item({ id: "a", weight: 6 });
+    const swordB = item({ id: "b", weight: 6 });
+    const potion = item({ id: "c", weight: 1 });
+    class FakeItem {
+      static async _preCreateOperation() {}
+      static async _preUpdateOperation() {}
+    }
+    globalThis.Item = { implementation: FakeItem };
+
+    const { actor, socketCalls } = setup([bag, swordA, swordB, potion]);
+
+    // Unrelated updates skip projection completely.
+    assert.equal(
+      await FakeItem._preUpdateOperation(
+        [potion],
+        { parent: actor, updates: [{ _id: "c", "system.equipped": true }] },
+        {}
+      ),
+      undefined
+    );
+    assert.equal(socketCalls.length, 0);
+
+    // Combined move of two 6 lb items into a 10 lb bag is blocked atomically.
+    assert.equal(
+      await FakeItem._preUpdateOperation(
+        [swordA, swordB],
+        {
+          parent: actor,
+          updates: [
+            { _id: "a", "system.container": "bag" },
+            { _id: "b", "system.container": "bag" }
+          ]
+        },
+        {}
+      ),
+      false
+    );
+    assert.equal(socketCalls.length, 1);
+
+    // Bypass skips enforcement on batch operations.
+    assert.equal(
+      await FakeItem._preUpdateOperation(
+        [swordA, swordB],
+        {
+          parent: actor,
+          updates: [
+            { _id: "a", "system.container": "bag" },
+            { _id: "b", "system.container": "bag" }
+          ],
+          "weighty-containers": { bypass: true }
+        },
+        {}
+      ),
+      undefined
+    );
+  } finally {
+    globalThis.Item = prevItem;
+  }
+});

@@ -3,13 +3,10 @@ import assert from "node:assert/strict";
 
 import {
   ItemCollectionView,
-  collectContainerAncestorIds,
   computeActorCarriedLbs,
   computeAdjustedLoad,
   computeContainerLoadFromContents,
-  createProjectedActor,
   evaluateContainerChanges,
-  findCapacityViolations,
   getCarriedShare,
   isRelevantExpandedChange
 } from "../scripts/core/containers.js";
@@ -76,16 +73,7 @@ test("computeContainerLoadFromContents shares load math for standalone container
   assert.equal(directResult.load, 5);
 });
 
-test("collectContainerAncestorIds returns nearest-to-root order", () => {
-  const top = item({ id: "top", type: "container" });
-  const nested = item({ id: "nested", type: "container", container: "top" });
-  assert.deepEqual(
-    collectContainerAncestorIds(actor([top, nested]), "nested"),
-    ["nested", "top"]
-  );
-});
-
-test("adding to a nested container detects an overflowing outer ancestor", () => {
+test("adding to a nested container detects an overflowing outer ancestor and selects nearest-to-root", () => {
   const outer = item({ id: "outer", type: "container", capacity: 5 });
   const inner = item({
     id: "inner",
@@ -94,27 +82,29 @@ test("adding to a nested container detects an overflowing outer ancestor", () =>
     capacity: 20
   });
   const current = actor([outer, inner]);
-  const projected = createProjectedActor(
+  const outcome = evaluateContainerChanges(
     current,
-    item({ id: "payload", container: "inner", weight: 8 })
+    [item({ id: "payload", container: "inner", weight: 8 })]
   );
 
-  const violations = findCapacityViolations(current, projected);
-  assert.deepEqual(violations.map(entry => entry.container.id), ["outer"]);
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.capacityViolation.container.id, "outer");
+  assert.equal(outcome.capacityViolation.before, 0);
+  assert.equal(outcome.capacityViolation.after, 8);
 });
 
 test("changing only weight units is reflected in projected capacity checks", () => {
   const bag = item({ id: "bag", type: "container", capacity: 2 });
   const payload = item({ id: "payload", container: "bag", weight: 1, units: "lb" });
   const current = actor([bag, payload]);
-  const projected = createProjectedActor(
+
+  const outcome = evaluateContainerChanges(
     current,
-    item({ id: "payload", container: "bag", weight: 1, units: "kg" })
+    [item({ id: "payload", container: "bag", weight: 1, units: "kg" })]
   );
 
-  const violations = findCapacityViolations(current, projected);
-  assert.equal(violations[0].container.id, "bag");
-  assert.equal(violations[0].afterLbs, 2.5);
+  assert.equal(outcome.capacityViolation.container.id, "bag");
+  assert.equal(outcome.capacityViolation.after, 2.5);
 });
 
 test("moving between sibling containers does not double-count common ancestors", () => {
@@ -123,26 +113,40 @@ test("moving between sibling containers does not double-count common ancestors",
   const right = item({ id: "right", type: "container", container: "outer", capacity: 20 });
   const payload = item({ id: "payload", container: "left", weight: 8 });
   const current = actor([outer, left, right, payload]);
-  const projected = createProjectedActor(
-    current,
-    item({ id: "payload", container: "right", weight: 8 })
-  );
 
-  assert.deepEqual(findCapacityViolations(current, projected), []);
+  const outcome = evaluateContainerChanges(
+    current,
+    [item({ id: "payload", container: "right", weight: 8 })]
+  );
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.capacityViolation, null);
+});
+
+test("batch creations without ids sum together and do not overwrite each other", () => {
+  const bag = item({ id: "bag", type: "container", capacity: 10 });
+  const current = actor([bag]);
+  const outcome = evaluateContainerChanges(current, [
+    item({ id: null, container: "bag", weight: 6 }),
+    item({ id: undefined, container: "bag", weight: 6 })
+  ]);
+
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.capacityViolation.container.id, "bag");
+  assert.equal(outcome.capacityViolation.after, 12);
 });
 
 test("reducing capacity below an unchanged load creates a violation", () => {
   const bag = item({ id: "bag", type: "container", capacity: 10 });
   const payload = item({ id: "payload", container: "bag", weight: 8 });
   const current = actor([bag, payload]);
-  const projected = createProjectedActor(
+
+  const outcome = evaluateContainerChanges(
     current,
-    item({ id: "bag", type: "container", capacity: 5 })
+    [item({ id: "bag", type: "container", capacity: 5 })]
   );
 
-  const violations = findCapacityViolations(current, projected);
-  assert.equal(violations[0].container.id, "bag");
-  assert.equal(violations[0].deltaLbs, 0);
+  assert.equal(outcome.capacityViolation.container.id, "bag");
+  assert.equal(outcome.capacityViolation.delta, 0);
 });
 
 test("cycles are broken deterministically", () => {
@@ -160,21 +164,25 @@ test("setting a first capacity below the current load is judged like lowering on
   const bag = item({ id: "bag", type: "container" });
   const payload = item({ id: "payload", container: "bag", weight: 8 });
   const current = actor([bag, payload]);
-  const projected = createProjectedActor(
-    current,
-    item({ id: "bag", type: "container", capacity: 5 })
-  );
 
-  assert.deepEqual(findCapacityViolations(current, projected).map(entry => entry.container.id), ["bag"]);
+  const outcome = evaluateContainerChanges(
+    current,
+    [item({ id: "bag", type: "container", capacity: 5 })]
+  );
+  assert.equal(outcome.capacityViolation.container.id, "bag");
 });
 
 test("an unchanged over-full container does not block unrelated edits", () => {
   const bag = item({ id: "bag", type: "container", capacity: 5 });
   const payload = item({ id: "payload", container: "bag", weight: 8 });
   const current = actor([bag, payload]);
-  const projected = createProjectedActor(current, item({ id: "payload", container: "bag", weight: 8 }));
 
-  assert.deepEqual(findCapacityViolations(current, projected), []);
+  const outcome = evaluateContainerChanges(
+    current,
+    [item({ id: "payload", container: "bag", weight: 8 })]
+  );
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.capacityViolation, null);
 });
 
 test("evaluateContainerChanges ranks nearest-to-root violations and checks entry transitions", () => {
@@ -209,8 +217,6 @@ test("isRelevantExpandedChange ignores unrelated edits and recognizes Foundry de
   assert.equal(isRelevantExpandedChange({ flags: { "-=weighty-containers": null } }), true);
 });
 
-// Each case: the share times the item's weight must be exactly what the item
-// adds to computeActorCarriedLbs.
 function assertCarriedShare(items, itemId, expected, options = {}) {
   const subject = actor(items);
   const target = subject.items.get(itemId);

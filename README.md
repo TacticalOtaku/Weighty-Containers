@@ -10,8 +10,8 @@ Configure bags that reduce content weight, quivers restricted to ammunition, or 
 
 [![Release](https://img.shields.io/github/v/release/TacticalOtaku/Weighty-Containers?style=flat-square&label=Release&color=b8860b)](https://github.com/TacticalOtaku/Weighty-Containers/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/TacticalOtaku/Weighty-Containers/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/TacticalOtaku/Weighty-Containers/actions/workflows/ci.yml)
-[![Foundry VTT](https://img.shields.io/badge/Foundry_VTT-v14_%2814.367%29-ff6400?style=flat-square)](https://foundryvtt.com/)
-[![D&D 5e](https://img.shields.io/badge/D%26D_5e-5.3.3%2B-c62828?style=flat-square)](https://github.com/foundryvtt/dnd5e)
+[![Foundry VTT](https://img.shields.io/badge/Foundry_VTT-v14_%2814.371%29-ff6400?style=flat-square)](https://foundryvtt.com/)
+[![D&D 5e](https://img.shields.io/badge/D%26D_5e-6.1.2%2B-c62828?style=flat-square)](https://github.com/foundryvtt/dnd5e)
 [![Languages](https://img.shields.io/badge/Languages-EN_%7C_RU-2e7d32?style=flat-square)](lang/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=flat-square)](LICENSE)
 
@@ -29,7 +29,7 @@ In Foundry VTT (**Setup → Add-on Modules → Install Module**), paste the **Ma
 https://github.com/TacticalOtaku/Weighty-Containers/releases/latest/download/module.json
 ```
 
-**Requirements:** Foundry VTT **14** (verified `14.367`), D&D 5e **`5.3.3+`**. **No required module dependencies** (`socketlib` `1.0.0+` is optional — native Foundry sockets are used when absent; `libWrapper` is not required).  
+**Requirements:** Foundry VTT **14** (verified `14.371`), D&D 5e **`6.1.2+`**. **No required module dependencies** (`socketlib` `1.0.0+` is optional — native Foundry sockets are used when absent; `libWrapper` is not required).  
 **Manual install:** Download `weighty-containers-v<version>.zip` from [GitHub Releases](https://github.com/TacticalOtaku/Weighty-Containers/releases/latest), extract it into `Data/modules/weighty-containers` (with `module.json` at its root), and enable **Weighty Containers** in your D&D 5e world.
 
 ---
@@ -55,16 +55,16 @@ Capacity itself is configured in `dnd5e`'s native container fields; Weighty Cont
 
 ## Features
 
-- **Weight reduction from 0% to 100%:** Slider, numeric input, and live result preview.
-- **Capacity enforcement:** Enforces weight and item-count limits defined on `dnd5e` containers.
+- **Weight reduction from 0% to 100%:** Slider, numeric input, quick-pick chips (`0%`–`100%`), live capacity pill, and result preview.
+- **Capacity enforcement:** Enforces weight and item-count limits defined on `dnd5e` containers, including batch moves and multi-item drops.
 - **Content restrictions:** Filter allowed item types, categories, and subtypes.
 - **Property rules:** Required and forbidden `dnd5e` item properties, matching either all required properties or any one.
 - **Nested containers:** Accounts for nested container contents when checking outer container capacity.
 - **Built-in presets:** One-click setups for common fantasy containers.
 - **Block or warn mode:** Choose whether violations block moves or warn, and who sees rejection notices.
-- **Light & dark themes:** Windows follow the **Anvil** design system — neutral surfaces, brass-amber accents, keyboard navigation, reduced-motion support, and Auto / Light / Dark overrides per client.
-- **Ergonomic editor:** Searchable multiselect lists, rule summary bar, conflict highlighting, and unsaved-changes guard.
-- **Player read access:** Container owners can inspect active rules read-only; only GMs can edit them.
+- **Automatic Night & Parchment themes:** Syncs with Foundry's light/dark mode and OS/Foundry reduced-motion settings, with bundled fonts, arrow-key tab navigation, and keyboard focus outlines.
+- **Ergonomic editor:** Searchable multiselect lists with empty-search feedback, rule summary bar, conflict highlighting, and unsaved-changes guard.
+- **Player & compendium read access:** Owners and unlocked-world non-GMs (plus locked compendiums) open in read-only mode; only GMs can edit world rules.
 
 ---
 
@@ -72,8 +72,9 @@ Capacity itself is configured in `dnd5e`'s native container fields; Weighty Cont
 
 | Component                   | Compatibility                        | Behavior                                                                                                                                                                                  |
 | --------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Foundry VTT**             | `14` (verified `14.367`)             | Uses native ApplicationV2 / Foundry sockets                                                                                                                                               |
-| **D&D 5e system**           | `5.3.3+` (verified `5.3.3`)          | Designed exclusively for `dnd5e`; other systems are unsupported                                                                                                                           |
+| **Foundry VTT**             | `14` (verified `14.371`)             | Uses native ApplicationV2 / Foundry sockets                                                                                                                                               |
+| **D&D 5e system**           | `6.1.2+` (verified `6.1.2`)          | Designed exclusively for `dnd5e`; other systems are unsupported                                                                                                                           |
+| **Tidy 5e Sheets** _(opt.)_ | `15.2.0+`                            | Adds the Container Rules header button and configured marker badge to Tidy5e container sheets                                                                                             |
 | **socketlib** _(optional)_  | `1.0.0+`                             | Used when present; falls back cleanly to native Foundry sockets                                                                                                                           |
 | **Item Piles** _(optional)_ | With or without `Item Piles: D&D 5e` | Transfers, trades, and "Take All" validate in Item Piles pre-hooks before any item leaves the source; containers moved with contents weigh full; warn mode displays warnings and proceeds |
 
@@ -127,7 +128,6 @@ Open Foundry **Module Settings → Weighty Containers**:
 | **Over-capacity behavior**    | Block violating actions or warn only                                                                                                         | Block                       |
 | **Include nested containers** | Count nested container contents toward outer capacity (disabling weighs sub-containers by own weight only; actor encumbrance stays accurate) | Enabled                     |
 | **Who sees rejections**       | Acting player only; acting player, owners & GMs; or everyone                                                                                 | Acting player, owners & GMs |
-| **Window theme**              | Auto, Light, or Dark                                                                                                                         | Auto                        |
 | **Custom exceed message**     | GM override for capacity rejection text (`{containerName}`, `{before}`, `{delta}`, `{capacity}`, `{unit}`)                                   | Default message             |
 | **Log level**                 | Diagnostic verbosity in browser console                                                                                                      | Warnings                    |
 
@@ -135,7 +135,7 @@ Open Foundry **Module Settings → Weighty Containers**:
 
 ## Developer API
 
-Weighty Containers exposes **Public API v2** for querying load/capacity, validating restrictions, opening the rules window, and registering custom presets (see [API.md](API.md)):
+Weighty Containers exposes **Public API v3** for querying load/capacity, validating restrictions, opening the rules window, and registering custom presets (see [API.md](API.md)):
 
 ```js
 Hooks.once("weighty-containers.ready", (api) => {
@@ -159,7 +159,7 @@ Requires **Node.js 24+** (vanilla ES modules, no build step needed). GitHub Acti
 
 ```bash
 npm install
-npm run check    # ESLint and node --test suite
+npm run check    # Manifest, locale parity, ESLint, and node --test suite
 npm run deploy   # Copy module into Foundry Data/modules/weighty-containers
 npm run package  # Validate module.json and build dist/weighty-containers-v<version>.zip
 npm run release  # Run check and package
@@ -169,9 +169,8 @@ npm run release  # Run check and package
 
 | Document                                                               | Purpose                                                            |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [API.md](API.md)                                                       | Public API v2 methods, `getCarriedShare`, events, and v1 migration |
-| [DESIGN.md](DESIGN.md)                                                 | Anvil design tokens, components, and porting guidelines            |
-| [docs/architecture.md](docs/architecture.md)                           | Codebase architecture and module layering                          |
+| [API.md](API.md)                                                       | Public API v3 methods, `getCarriedShare`, events, and migration notes |
+| [docs/architecture.md](docs/architecture.md)                           | Codebase architecture and module layering                             |
 | [tests/manual/foundry-v14-smoke.md](tests/manual/foundry-v14-smoke.md) | Manual Foundry VTT 14 verification checklist                       |
 | [CHANGELOG.md](CHANGELOG.md)                                           | Version-by-version release notes                                   |
 | [CONTRIBUTING.md](CONTRIBUTING.md)                                     | Issue reporting guidelines                                         |

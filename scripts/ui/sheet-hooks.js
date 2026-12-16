@@ -1,19 +1,33 @@
 import { I18N } from "../constants.js";
+import { getContainerRestrictions, getReductionPct } from "../core/rules.js";
 import { LOG } from "../foundry/logger.js";
-import { openReductionDialog } from "./container-rules-app.js";
+import { openRulesDialog } from "./container-rules-app.js";
+
+function hasConfiguredRules(item) {
+  if (getReductionPct(item) > 0) return true;
+  const restrictions = getContainerRestrictions(item);
+  return restrictions.allowedTypes.length > 0
+    || restrictions.allowedSubtypes.length > 0
+    || restrictions.requiredProperties.length > 0
+    || restrictions.forbiddenProperties.length > 0;
+}
+
+function canEditContainerRules(doc) {
+  if (!game.user?.isGM) return false;
+  if (doc.pack && game.packs?.get?.(doc.pack)?.locked) return false;
+  return doc.isOwner !== false;
+}
 
 /**
- * The rules button on dnd5e's container sheet.
+ * The rules button on container sheets (dnd5e ContainerSheet, Tidy5e Quadrone,
+ * and any other ItemSheetV2/DocumentSheetV2 container sheet).
  *
  * Re-rendering is left to dnd5e: `PhysicalItemTemplate#_renderContainers`
  * already redraws the actor sheet and every enclosing container when an item
  * inside one changes, and a container's own sheet redraws with its document.
  */
 export function registerSheetUiHooks() {
-  // ContainerSheet extends ItemSheet5e; ApplicationV2 fires the render hook
-  // for every class in the chain, so the base class catches the container
-  // sheet and any subclass another module registers for containers.
-  Hooks.on("renderItemSheet5e", (app, element) => {
+  Hooks.on("renderDocumentSheetV2", (app, element) => {
     try {
       ensureRulesButton(app, element);
     } catch (error) {
@@ -26,15 +40,20 @@ function ensureRulesButton(app, element) {
   const doc = app?.document;
   if (!(doc instanceof Item) || doc.type !== "container") return;
 
-  // A GM configures the rules; anyone who owns the container may read them, so
-  // a player can see why their bag just refused an item.
-  const isGM = game.user.isGM;
-  if (!isGM && !doc.isOwner) return;
+  const canEdit = canEditContainerRules(doc);
+  if (!game.user?.isGM && !doc.isOwner) return;
 
   const root = element instanceof HTMLElement ? element : app.element;
-  if (!(root instanceof HTMLElement) || root.querySelector(".wc-inline-gear")) return;
+  if (!(root instanceof HTMLElement)) return;
 
-  const label = game.i18n.localize(`${I18N}.${isGM ? "configBtn.title" : "configBtn.view"}`);
+  const configured = hasConfiguredRules(doc);
+  const existing = root.querySelector(".wc-inline-gear");
+  if (existing) {
+    existing.classList.toggle("is-configured", configured);
+    return;
+  }
+
+  const label = game.i18n.localize(`${I18N}.${canEdit ? "configBtn.title" : "configBtn.view"}`);
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.tooltip = label;
@@ -42,24 +61,22 @@ function ensureRulesButton(app, element) {
   button.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
-    openReductionDialog(doc, { readOnly: !isGM });
+    openRulesDialog(doc, { readOnly: !canEdit });
   });
 
-  // The window frame survives part re-renders, so a header button is added
-  // once and sits with Foundry's own header controls.
+  const iconClass = canEdit ? "fa-gear" : "fa-eye";
   const header = app.window?.header;
   if (header) {
-    button.className = `header-control icon fa-solid ${isGM ? "fa-gear" : "fa-eye"} wc-inline-gear`;
+    button.className = `header-control icon fa-solid ${iconClass} wc-inline-gear${configured ? " is-configured" : ""}`;
     const anchor = [app.window.controls, app.window.close]
       .find(node => node?.parentElement === header) ?? null;
     header.insertBefore(button, anchor);
     return;
   }
 
-  // Frameless (embedded) sheets: fall back to the sheet's own header.
   const sheetHeader = root.querySelector(".sheet-header");
   if (!sheetHeader) return;
-  button.className = "wc-inline-gear";
-  button.innerHTML = `<i class="fa-solid ${isGM ? "fa-gear" : "fa-eye"}" inert></i>`;
+  button.className = `wc-inline-gear${configured ? " is-configured" : ""}`;
+  button.innerHTML = `<i class="fa-solid ${iconClass}" inert></i>`;
   sheetHeader.append(button);
 }

@@ -1,17 +1,12 @@
 <footer class="cr-footer">
-  <div class="cr-theme" role="group"
-       aria-label="{{localize 'WC.theme.label'}}">
-    {{#each themeOptions}}
-    <button type="button" class="cr-theme-option" data-action="setTheme"
-            data-theme="{{this.value}}" aria-pressed="{{this.active}}"
-            aria-label="{{this.label}}" data-tooltip="{{this.label}}">
-      <i class="{{this.icon}}" aria-hidden="true"></i>
-    </button>
-    {{/each}}
+  <div class="cr-footer-status">
+    {{#unless readOnly}}
+    <span class="cr-footer-hint">{{localize "WC.configDialog.footerHint"}}</span>
+    {{/unless}}
   </div>
 
   <div class="cr-footer-actions">
-    <button type="button" class="cr-btn cr-btn-text anvil-interactive" data-action="cancel">
+    <button type="button" class="cr-btn cr-btn-text" data-action="cancel">
       {{#if readOnly}}
         {{localize "WC.configDialog.close"}}
       {{else}}
@@ -19,7 +14,7 @@
       {{/if}}
     </button>
     {{#unless readOnly}}
-    <button type="submit" class="cr-btn cr-btn-filled anvil-interactive" data-save-button>
+    <button type="submit" class="cr-btn cr-btn-filled" data-save-button>
       <i class="fa-solid fa-check" aria-hidden="true"></i>
       <span>{{localize "WC.configDialog.save"}}</span>
     </button>

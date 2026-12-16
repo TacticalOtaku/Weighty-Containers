@@ -1,0 +1,227 @@
+/* Weighty Containers — archival design tokens and typography. Listed first in module.json. */
+
+/* onest-cyrillic-ext-wght-normal */
+@font-face {
+  font-family: "WC Onest";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../assets/fonts/onest-cyrillic-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
+/* onest-cyrillic-wght-normal */
+@font-face {
+  font-family: "WC Onest";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../assets/fonts/onest-cyrillic-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* onest-latin-ext-wght-normal */
+@font-face {
+  font-family: "WC Onest";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../assets/fonts/onest-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* onest-latin-wght-normal */
+@font-face {
+  font-family: "WC Onest";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../assets/fonts/onest-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* unbounded-cyrillic-ext-wght-normal */
+@font-face {
+  font-family: "WC Unbounded";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../assets/fonts/unbounded-cyrillic-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
+/* unbounded-cyrillic-wght-normal */
+@font-face {
+  font-family: "WC Unbounded";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../assets/fonts/unbounded-cyrillic-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* unbounded-latin-ext-wght-normal */
+@font-face {
+  font-family: "WC Unbounded";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../assets/fonts/unbounded-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* unbounded-latin-wght-normal */
+@font-face {
+  font-family: "WC Unbounded";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../assets/fonts/unbounded-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* jetbrains-mono-cyrillic-ext-wght-normal */
+@font-face {
+  font-family: "WC JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(../assets/fonts/jetbrains-mono-cyrillic-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
+/* jetbrains-mono-cyrillic-wght-normal */
+@font-face {
+  font-family: "WC JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(../assets/fonts/jetbrains-mono-cyrillic-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* jetbrains-mono-latin-ext-wght-normal */
+@font-face {
+  font-family: "WC JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(../assets/fonts/jetbrains-mono-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* jetbrains-mono-latin-wght-normal */
+@font-face {
+  font-family: "WC JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(../assets/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.wc-app {
+  /* Surfaces: Night archival palette */
+  --wc-canvas-bg: #0b0d12;
+  --wc-surface: #12151d;
+  --wc-surface-2: #171b26;
+  --wc-elevated: #222633;
+  --wc-hairline: rgb(242 236 224 / 9%);
+  --wc-hairline-strong: rgb(242 236 224 / 16%);
+  --wc-hover: rgb(242 236 224 / 6%);
+  --wc-control-bg: rgb(255 255 255 / 4%);
+  --wc-control-hover: rgb(255 255 255 / 8%);
+  --wc-focus-border: rgb(242 236 224 / 38%);
+  --wc-focus-ring: rgb(242 236 224 / 24%);
+  --wc-row-selected-bg: rgb(242 236 224 / 9%);
+  --wc-row-selected-border: rgb(242 236 224 / 26%);
+  --wc-glow: rgb(168 174 190 / 11%);
+  --wc-panel-bg: rgb(18 21 29 / 97%);
+  --wc-panel-shadow:
+    0 1px 0 rgb(255 255 255 / 5%) inset,
+    0 18px 40px rgb(0 0 0 / 56%);
+
+  /* Text */
+  --wc-text: #f3f1ec;
+  --wc-text-2: #c4c7d0;
+  --wc-muted: #9e9b93;
+
+  /* Actions and semantics */
+  --wc-accent: #e6e2d8;
+  --wc-accent-ink: #12151d;
+  --wc-positive: #63c393;
+  --wc-positive-bg: rgb(99 195 147 / 13%);
+  --wc-warning: #e5b567;
+  --wc-warning-bg: rgb(229 181 103 / 14%);
+  --wc-danger: #ea7670;
+  --wc-danger-bg: rgb(234 118 112 / 14%);
+
+  /* Typography */
+  --wc-font-body: "WC Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --wc-font-display: "WC Unbounded", "WC Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --wc-font-mono: "WC JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Motion */
+  --wc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wc-dur-micro: 120ms;
+  --wc-dur-base: 180ms;
+  --wc-dur-view: 220ms;
+
+  /* Radii & scale */
+  --wc-radius-sm: 7px;
+  --wc-radius-md: 10px;
+  --wc-radius-lg: 12px;
+  --wc-radius-full: 999px;
+
+  color-scheme: dark;
+  color: var(--wc-text);
+  font-family: var(--wc-font-body);
+}
+
+.wc-app[data-theme="parchment"],
+.theme-light .wc-app:not([data-theme="night"]) {
+  color-scheme: light;
+  --wc-canvas-bg: #f4efe6;
+  --wc-surface: #fcfaf5;
+  --wc-surface-2: #ece6da;
+  --wc-elevated: #e4ddd0;
+  --wc-hairline: rgb(28 25 21 / 10%);
+  --wc-hairline-strong: rgb(28 25 21 / 18%);
+  --wc-hover: rgb(28 25 21 / 6%);
+  --wc-control-bg: rgb(28 25 21 / 4%);
+  --wc-control-hover: rgb(28 25 21 / 8%);
+  --wc-focus-border: rgb(28 25 21 / 38%);
+  --wc-focus-ring: rgb(28 25 21 / 22%);
+  --wc-row-selected-bg: rgb(28 25 21 / 7%);
+  --wc-row-selected-border: rgb(28 25 21 / 26%);
+  --wc-glow: rgb(164 134 94 / 10%);
+  --wc-panel-bg: rgb(244 239 230 / 97%);
+  --wc-panel-shadow:
+    0 1px 0 rgb(255 255 255 / 60%) inset,
+    0 16px 36px rgb(28 25 21 / 16%);
+
+  --wc-text: #1c1915;
+  --wc-text-2: #4a443b;
+  --wc-muted: #585148;
+
+  --wc-accent: #1c1915;
+  --wc-accent-ink: #f4efe6;
+  --wc-positive: #156642;
+  --wc-positive-bg: rgb(21 102 66 / 10%);
+  --wc-warning: #7d4c08;
+  --wc-warning-bg: rgb(125 76 8 / 11%);
+  --wc-danger: #a1231c;
+  --wc-danger-bg: rgb(161 35 28 / 11%);
+}

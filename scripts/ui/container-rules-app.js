@@ -8,10 +8,10 @@ import {
   normalizeReductionPct
 } from "../core/rules.js";
 import { notifyContainerRulesUpdated } from "../foundry/api.js";
-import { getContainerRawPreviewWeight } from "../foundry/containers.js";
+import { getContainerLoad, getContainerRawPreviewWeight } from "../foundry/containers.js";
 import { bypassOption } from "../foundry/enforcement.js";
 import { LOG } from "../foundry/logger.js";
-import { getModuleSetting, setModuleSetting } from "../foundry/runtime.js";
+import { stampTheme } from "../foundry/theme-root.js";
 import { getWeightUnitLabel } from "../integrations/dnd5e.js";
 import {
   ContainerRulesMultiselectController,
@@ -22,6 +22,7 @@ import { ContainerRulesState } from "./container-rules-state.js";
 
 const OPEN_CONTAINER_RULE_APPS = new Map();
 
+const REDUCTION_STEPS = [0, 25, 50, 75, 100];
 const DEFAULT_WINDOW_WIDTH = 880;
 const DEFAULT_WINDOW_HEIGHT = 720;
 const MIN_WINDOW_WIDTH = 360;
@@ -83,8 +84,7 @@ const ContainerRulesApplication = foundry.applications.api.HandlebarsApplication
 class ContainerRulesApp extends ContainerRulesApplication {
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-rules`,
-    // `anvil` opts this window into the design system in styles/anvil.css.
-    classes: ["container-rules", "anvil"],
+    classes: ["wc-app", "container-rules"],
     tag: "form",
     position: { width: DEFAULT_WINDOW_WIDTH, height: DEFAULT_WINDOW_HEIGHT },
     window: {
@@ -108,15 +108,9 @@ class ContainerRulesApp extends ContainerRulesApplication {
       showUnavailable: ContainerRulesApp._showUnavailable,
       toggleSelect: ContainerRulesApp._toggleSelect,
       applyPreset: ContainerRulesApp._applyPreset,
-      setTheme: ContainerRulesApp._setTheme
+      setReduction: ContainerRulesApp._setReduction,
+      clearSearch: ContainerRulesApp._clearSearch
     }
-  };
-
-  /** Presentation only — icons for the three theme choices. */
-  static THEME_ICONS = {
-    auto: "fa-solid fa-circle-half-stroke",
-    light: "fa-solid fa-sun",
-    dark: "fa-solid fa-moon"
   };
 
   static PARTS = {
@@ -145,9 +139,10 @@ class ContainerRulesApp extends ContainerRulesApplication {
       window: { ...options.window, title }
     });
     this.containerItem = containerItem;
-    // Players who own the actor may look at the rules that just rejected their
-    // item; only a GM may change them.
-    this.readOnly = options.readOnly ?? !game.user?.isGM;
+    const packLocked = Boolean(containerItem?.pack && game.packs?.get(containerItem.pack)?.locked);
+    // Players and locked compendiums can inspect rules without modifying them.
+    this.readOnly = options.readOnly ?? (!game.user?.isGM || packLocked);
+    this.readOnlyReason = packLocked ? `${I18N}.configDialog.readOnlyLocked` : "";
     // ApplicationV2 seeds tabGroups from `static TABS` in a class field
     // initialiser, which runs before this body and cannot know who is looking.
     this.tabGroups[RULE_TAB_GROUP] = ruleTabsConfig({ readOnly: this.readOnly }).initial;
@@ -164,7 +159,9 @@ class ContainerRulesApp extends ContainerRulesApplication {
     this._initialSnapshot = this.rules.snapshot();
     this._dirty = false;
     this._hasErrors = false;
+    this._saving = false;
     this._closingAfterSave = false;
+    this._previewCache = null;
     this._listenersAbort = null;
     this._motionReady = false;
     this._paneScroll = 0;
@@ -182,7 +179,19 @@ class ContainerRulesApp extends ContainerRulesApplication {
     const onUpdate = (item, changes, options, userId) => {
       if (!isThisItem(item)) return;
       this.containerItem = item;
-      if (userId === game.user?.id || !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`)) return;
+      this._previewCache = null;
+      if (userId === game.user?.id || !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`)) {
+        if (changes?.name !== undefined || changes?.system !== undefined) {
+          const titleEl = this.element?.querySelector(".cr-hero-name");
+          if (titleEl) {
+            titleEl.textContent = item.name;
+            titleEl.title = item.name;
+          }
+          this._refreshCapacityPill();
+          this._refreshPreview();
+        }
+        return;
+      }
       if (this._dirty) {
         ui.notifications?.warn(game.i18n.format(`${I18N}.configDialog.changedElsewhere`, {
           containerName: item.name
@@ -215,33 +224,34 @@ class ContainerRulesApp extends ContainerRulesApplication {
    * sample weight for an empty or compendium container.
    */
   _previewBasis() {
+    if (this._previewCache) return this._previewCache;
     const preview = getContainerRawPreviewWeight(this.containerItem);
     const unit = preview?.unit ?? getWeightUnitLabel(this.containerItem?.system?.weight?.units);
-    if (preview && preview.raw > 0) return { base: preview.raw, unit, actual: true };
-    return { base: PREVIEW_BASE_WEIGHT, unit, actual: false };
+    this._previewCache = preview && preview.raw > 0
+      ? { base: preview.raw, unit, actual: true }
+      : { base: PREVIEW_BASE_WEIGHT, unit, actual: false };
+    return this._previewCache;
+  }
+
+  _capacitySummary() {
+    const actor = this.containerItem?.parent;
+    const info = actor ? getContainerLoad(actor, this.containerItem?.id) : null;
+    if (!info?.hasCapacity) return { badge: "", isOver: false };
+    if (info.kind === "count") {
+      return {
+        badge: `${this._formatWeight(info.count)} / ${this._formatWeight(info.capacityCount)}`,
+        isOver: info.isOver
+      };
+    }
+    const unit = info.unit ? ` ${info.unit}` : "";
+    return {
+      badge: `${this._formatWeight(info.load)} / ${this._formatWeight(info.capacity)}${unit}`,
+      isOver: info.isOver
+    };
   }
 
   _formatWeight(value) {
     return Number(value).toLocaleString(game.i18n.lang, { maximumFractionDigits: 2 });
-  }
-
-  /** The stored preference, defaulting to following Foundry. */
-  get theme() {
-    return getModuleSetting("theme") ?? "auto";
-  }
-
-  /**
-   * Pin the window to a theme, or let it follow Foundry.
-   */
-  applyAnvilTheme() {
-    const root = this.element;
-    if (!root) return;
-    const theme = this.theme;
-    if (theme === "light" || theme === "dark") root.dataset.avTheme = theme;
-    else delete root.dataset.avTheme;
-    for (const button of root.querySelectorAll("[data-action='setTheme']")) {
-      button.setAttribute("aria-pressed", String(button.dataset.theme === theme));
-    }
   }
 
   /**
@@ -278,18 +288,17 @@ class ContainerRulesApp extends ContainerRulesApplication {
     // With a single tab group, ApplicationV2 already puts `tabs` in here.
     const context = await super._prepareContext(options);
     const propertyGroups = this.rules.catalogs.requiredProperties;
+    this._previewCache = null;
     const preview = this._previewBasis();
+    const capacity = this._capacitySummary();
     return {
       ...context,
       idPrefix: this.id,
       containerName: this.containerItem.name,
       readOnly: this.readOnly,
-      themeOptions: ["auto", "light", "dark"].map(value => ({
-        value,
-        icon: ContainerRulesApp.THEME_ICONS[value],
-        label: game.i18n.localize(`${I18N}.theme.${value}`),
-        active: this.theme === value
-      })),
+      readOnlyReason: this.readOnlyReason,
+      capacityBadge: capacity.badge,
+      capacityOver: capacity.isOver,
       presets: this.readOnly ? [] : listRulePresets().map(preset => ({
         id: preset.id,
         icon: preset.icon,
@@ -297,6 +306,11 @@ class ContainerRulesApp extends ContainerRulesApplication {
         summary: this._describePreset(preset.config)
       })),
       reductionPct: this.rules.reductionPct,
+      reductionSteps: REDUCTION_STEPS.map(value => ({
+        value,
+        label: `${value}%`,
+        active: this.rules.reductionPct === value
+      })),
       previewUnit: preview.unit,
       previewIsActual: preview.actual,
       previewBefore: this._formatWeight(preview.base),
@@ -349,7 +363,7 @@ class ContainerRulesApp extends ContainerRulesApplication {
     this.element.addEventListener("input", event => this._onInput(event), { signal });
     this.element.addEventListener("keydown", event => this._onKeyDown(event), { signal });
     this.element.querySelector(".cr-panes")?.addEventListener("scroll", event => {
-      this.multiselect.closeAll();
+      this.multiselect.repositionOpen(event.currentTarget);
       // Remembered here rather than read back after a render: by then Foundry
       // has already clamped it against content that is still being drawn.
       this._paneScroll = event.currentTarget.scrollTop;
@@ -358,15 +372,13 @@ class ContainerRulesApp extends ContainerRulesApplication {
       if (!this.element?.contains(event.target)) this.multiselect.closeAll();
     }, { signal });
     window.addEventListener("resize", () => {
-      this.multiselect.closeAll();
+      this.multiselect.repositionOpen();
       this._positionTabMarker();
     }, { signal, passive: true });
 
-    this.element.querySelector(".window-content")?.classList.add("anvil-ground");
-    this.applyAnvilTheme();
+    stampTheme(this.element);
     this._selectTab(this.activeTab, { focus: false });
 
-    this._installDirtyIndicator();
     this._refreshAll();
     this._applyReadOnly();
 
@@ -384,7 +396,7 @@ class ContainerRulesApp extends ContainerRulesApplication {
 
   _onPosition(position) {
     super._onPosition(position);
-    this.multiselect.closeAll();
+    this.multiselect.repositionOpen();
     this._positionTabMarker();
   }
 
@@ -394,15 +406,9 @@ class ContainerRulesApp extends ContainerRulesApplication {
       // Escape, the header X and Cancel can all ask at once; one question is enough.
       if (this._confirmingClose) return this;
       this._confirmingClose = foundry.applications.api.DialogV2.confirm({
-        classes: ["anvil", "wc-confirm"],
+        classes: ["wc-app", "wc-confirm"],
         render: (_event, dialog) => {
-          // Share the client preference with the module's secondary window.
-          dialog.applyAnvilTheme = () => {
-            const theme = this.theme;
-            if (theme === "light" || theme === "dark") dialog.element.dataset.avTheme = theme;
-            else delete dialog.element.dataset.avTheme;
-          };
-          dialog.applyAnvilTheme();
+          stampTheme(dialog.element);
         },
         window: { title: game.i18n.localize(`${I18N}.configDialog.unsaved.title`) },
         content: `<p>${escapeHtml(game.i18n.localize(`${I18N}.configDialog.unsaved.message`))}</p>`,
@@ -474,11 +480,18 @@ class ContainerRulesApp extends ContainerRulesApplication {
     this.multiselect.toggle(target.dataset.selectName);
   }
 
-  static async _setTheme(event, target) {
-    const theme = target.dataset.theme;
-    if (!["auto", "light", "dark"].includes(theme) || theme === this.theme) return;
-    await setModuleSetting("theme", theme);
-    this.applyAnvilTheme();
+  static _clearSearch(event, target) {
+    this.multiselect.clearSearch(target.closest(".cr-multiselect"));
+  }
+
+  static _setReduction(event, target) {
+    if (this.readOnly) return;
+    const value = this.rules.setReductionPct(target.dataset.reduction);
+    for (const input of this.element.querySelectorAll('[name="reductionPct"], [name="reductionRange"]')) {
+      input.value = value;
+    }
+    this._refreshPreview();
+    this._afterDraftChange();
   }
 
   static _applyPreset(event, target) {
@@ -509,9 +522,9 @@ class ContainerRulesApp extends ContainerRulesApplication {
     // The tab bar, the theme switch and Close all stay live — a player still
     // needs to read every pane and shut the window. The lists stay openable
     // and searchable too, so a selection past the third chip can be read.
-    const viewing = "[data-select-search], .cr-select-toggle, [data-action='showUnavailable']";
+    const viewing = "[data-select-search], .cr-select-toggle, .cr-search-clear, [data-action='clearSearch'], [data-action='showUnavailable']";
     for (const control of this.element.querySelectorAll(
-      ".cr-hero input, .cr-panes input, .cr-panes button"
+      ".cr-hero input, .cr-hero button, .cr-panes input, .cr-panes button"
     )) {
       if (!control.matches(viewing)) control.disabled = true;
     }
@@ -578,12 +591,27 @@ class ContainerRulesApp extends ContainerRulesApplication {
       return;
     }
 
+    const tabButton = event.target.closest?.('.cr-tab[role="tab"]');
+    if (tabButton && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      const tabs = Array.from(this.element?.querySelectorAll('.cr-tab[role="tab"]') ?? []);
+      const idx = tabs.indexOf(tabButton);
+      if (idx >= 0 && tabs.length) {
+        const nextIdx = event.key === "Home" ? 0
+          : event.key === "End" ? tabs.length - 1
+            : (idx + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        this._selectTab(tabs[nextIdx].dataset.tab, { focus: true });
+      }
+      return;
+    }
+
     this.multiselect.handleKeyDown(event);
   }
 
   _refreshAll() {
     this.multiselect.refreshAll();
     this._refreshPropertyConflicts();
+    this._refreshCapacityPill();
     this._refreshPreview();
     this._refreshSummary();
     this._refreshBadges();
@@ -591,7 +619,11 @@ class ContainerRulesApp extends ContainerRulesApplication {
   }
 
   _motionAllowed() {
-    return this._motionReady && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const motion = this.element?.dataset.motion;
+    return this._motionReady
+      && motion !== "off"
+      && motion !== "reduced"
+      && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   }
 
   _animate(element, keyframes, options = {}) {
@@ -631,14 +663,30 @@ class ContainerRulesApp extends ContainerRulesApplication {
     }
   }
 
+  _refreshCapacityPill() {
+    const pill = this.element?.querySelector("[data-capacity-pill]");
+    if (!pill) return;
+    const capacity = this._capacitySummary();
+    pill.hidden = !capacity.badge;
+    pill.classList.toggle("is-over", capacity.isOver);
+    const label = pill.querySelector("span");
+    if (label && capacity.badge) label.textContent = capacity.badge;
+  }
+
   _refreshPreview() {
     const { base } = this._previewBasis();
     const value = this.element.querySelector("[data-preview-after]");
     const formatted = this._formatWeight(this.rules.previewAfter(base));
     const changed = value?.textContent !== formatted;
-    if (value) value.textContent = formatted;
+    if (value) {
+      value.textContent = formatted;
+      value.classList.toggle("is-reduced", this.rules.reductionPct > 0);
+    }
     const range = this.element.querySelector('[name="reductionRange"]');
     range?.style.setProperty("--cr-range-progress", `${this.rules.reductionPct}%`);
+    for (const step of this.element.querySelectorAll(".cr-dial-step[data-reduction]")) {
+      step.setAttribute("aria-pressed", String(Number(step.dataset.reduction) === this.rules.reductionPct));
+    }
     if (changed) {
       this._animate(value, [
         { opacity: .45, transform: "translateY(3px) scale(.94)" },
@@ -683,22 +731,10 @@ class ContainerRulesApp extends ContainerRulesApplication {
     this._refreshDirtyState();
   }
 
-  _installDirtyIndicator() {
-    if (!this.window?.header || this.window.header.querySelector(".cr-dirty-state")) return;
-    const indicator = document.createElement("span");
-    indicator.className = "cr-dirty-state";
-    indicator.innerHTML = `<i class="fa-solid fa-circle" aria-hidden="true"></i><span>${escapeHtml(
-      game.i18n.localize(`${I18N}.configDialog.changed`)
-    )}</span>`;
-    indicator.title = game.i18n.localize(`${I18N}.configDialog.changed`);
-    indicator.hidden = true;
-    this.window.header.insertBefore(indicator, this.window.controls ?? this.window.close);
-  }
-
   _refreshDirtyState() {
     const wasDirty = this._dirty;
     this._dirty = this.rules.snapshot() !== this._initialSnapshot;
-    const indicator = this.window?.header?.querySelector(".cr-dirty-state");
+    const indicator = this.element?.querySelector("[data-dirty-indicator]");
     if (indicator) {
       indicator.hidden = !this._dirty;
       if (!wasDirty && this._dirty) {
@@ -744,15 +780,17 @@ class ContainerRulesApp extends ContainerRulesApplication {
   _positionTabMarker() {
     const marker = this.element.querySelector(".cr-tab-marker");
     const active = this.element.querySelector(".cr-tab.active");
-    if (!marker || !active) return;
-    const bar = active.parentElement.getBoundingClientRect();
+    const nav = active?.parentElement;
+    if (!marker || !active || !nav) return;
+    const bar = nav.getBoundingClientRect();
     const rect = active.getBoundingClientRect();
-    marker.style.setProperty("--cr-marker-x", `${rect.left - bar.left}px`);
+    nav.classList.add("has-marker");
+    marker.style.setProperty("--cr-marker-x", `${rect.left - bar.left + nav.scrollLeft}px`);
     marker.style.setProperty("--cr-marker-w", `${rect.width}px`);
   }
 
   async _save() {
-    if (this.readOnly) return;
+    if (this.readOnly || this._saving) return;
     this._refreshPropertyConflicts();
     if (this._hasErrors) {
       this._selectTab("properties");
@@ -761,6 +799,11 @@ class ContainerRulesApp extends ContainerRulesApplication {
     }
 
     const config = this.rules.toConfig();
+    const save = this.element?.querySelector("[data-save-button]");
+    const saveLabel = save?.querySelector("span");
+    this._saving = true;
+    if (save) save.disabled = true;
+    if (saveLabel) saveLabel.textContent = game.i18n.localize(`${I18N}.configDialog.saving`);
 
     try {
       const currentItem = this.containerItem.parent?.items?.get(this.containerItem.id) ?? this.containerItem;
@@ -780,9 +823,17 @@ class ContainerRulesApp extends ContainerRulesApplication {
         error
       });
       ui.notifications?.error(game.i18n.localize(`${I18N}.configDialog.saveFailed`));
+      this._saving = false;
+      if (save) save.disabled = this._hasErrors;
+      if (saveLabel) {
+        saveLabel.textContent = game.i18n.localize(
+          `${I18N}.configDialog.${this._hasErrors ? "fixErrors" : "save"}`
+        );
+      }
       return;
     }
 
+    this._saving = false;
     this._initialSnapshot = this.rules.snapshot();
     this._dirty = false;
     this._closingAfterSave = true;
@@ -794,7 +845,7 @@ class ContainerRulesApp extends ContainerRulesApplication {
   }
 }
 
-export async function openReductionDialog(containerItem, options = {}) {
+export async function openRulesDialog(containerItem, options = {}) {
   if (!containerItem) {
     ui.notifications?.error(game.i18n.localize(`${I18N}.reductionDialog.errorNoItem`));
     return;
